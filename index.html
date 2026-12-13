@@ -42,7 +42,7 @@
   ul{list-style:none;margin:0;padding:0}
   li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
   li:first-child{border-top:0}
-  li b{font-size:18px}
+  #hist b{font-size:18px}
   li span{color:var(--mut);font-size:13px;align-self:center}
   .hint{font-size:13px;color:var(--mut);line-height:1.5}
   .hint ol{padding-left:18px;margin:6px 0}
@@ -67,6 +67,16 @@
   #tacho{width:100%;height:130px;display:block;margin-top:6px}
   .tl{font-size:13px;font-weight:600;color:var(--txt);margin-top:12px}
   .tc{font-size:12px;color:var(--mut);margin-top:2px}
+  .camrow{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;color:var(--mut)}
+  .camrow select{flex:1;font:inherit;font-size:14px;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 8px;min-width:0}
+  .camrow .tog{padding:8px 12px;font-size:18px}
+  .diag{font-size:11px;color:var(--mut);text-align:center;min-height:14px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+  .lamp{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px auto 8px;padding:9px 16px;border-radius:999px;background:var(--card);box-shadow:var(--sh);width:max-content;max-width:100%;font-size:14px;font-weight:600;color:var(--mut)}
+  .lamp i{width:14px;height:14px;border-radius:50%;background:#c5d2e0;flex:none;transition:background .2s,box-shadow .2s}
+  .lamp.ok{color:#2a8a63}.lamp.ok i{background:#3fd08f;box-shadow:0 0 0 4px rgba(63,208,143,.22),0 0 12px #3fd08f}
+  .lamp.weak{color:#b97812}.lamp.weak i{background:#f2b23e;box-shadow:0 0 0 4px rgba(242,178,62,.22)}
+  .lamp.none{color:#c0505f}.lamp.none i{background:#e8707f;box-shadow:0 0 0 4px rgba(232,112,127,.2)}
+  .cam{transition:border-color .2s}.cam.ok{border-color:#3fd08f;box-shadow:0 0 10px rgba(63,208,143,.6)}
   .zl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
   #result{display:none;background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:14px 16px;margin:10px 0;line-height:1.5;font-size:15px}
   #result .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:6px;color:#fff}
@@ -79,7 +89,7 @@
 <main>
   <header>
     <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
-    <div class="cam"><video id="video" playsinline muted></video></div>
+    <div class="cam" title="Podgląd aparatu"><video id="video" playsinline muted></video></div>
   </header>
 
   <div class="setup" id="setup">
@@ -91,6 +101,7 @@
     <div class="chips" id="ctxs"></div>
     <label class="check"><input type="checkbox" id="fit"> Regularnie trenuję wytrzymałościowo</label>
     <label class="check"><input type="checkbox" id="meds"> Biorę leki na serce lub ciśnienie</label>
+    <label class="check"><input type="checkbox" id="notorch"> Mierz bez latarki (światło lampy za palcem)</label>
   </div>
 
   <div class="dial">
@@ -105,8 +116,11 @@
     </div>
   </div>
 
+  <div class="lamp" id="lamp"><i></i><span>Aparat wyłączony</span></div>
   <div id="status">Naciśnij <b>Start</b>, a potem zakryj palcem tylny aparat i latarkę.</div>
   <div class="quality">Sygnał <div class="qbar"><i id="q"></i></div></div>
+  <div class="camrow"><label for="cam">Aparat</label><select id="cam"><option value="">automatycznie (przy latarce)</option></select><button class="tog" id="camNext" title="Następny aparat">⟳</button></div>
+  <div class="diag" id="diag"></div>
   <div id="result"></div>
 
   <canvas id="wave"></canvas>
@@ -126,10 +140,12 @@
     <h2>Jak mierzyć</h2>
     <ol>
       <li style="display:list-item;border:0;padding:2px 0">Usiądź i odpocznij chwilę.</li>
-      <li style="display:list-item;border:0;padding:2px 0">Opuszkiem palca wskazującego delikatnie zakryj obiektyw <b>i</b> latarkę. Nie dociskaj mocno.</li>
+      <li style="display:list-item;border:0;padding:2px 0"><b>Który aparat?</b> Ten największy, główny obiektyw. Jeśli sygnał jest słaby, naciśnij ⟳ obok wyboru aparatu i spróbuj kolejnego. Podgląd w kółku u góry pokazuje, który obiektyw zakrywasz: powinien zrobić się czerwony.</li>
+      <li style="display:list-item;border:0;padding:2px 0"><b>Bez latarki:</b> połóż opuszek <b>lekko</b> na obiektywie i skieruj telefon tak, żeby za palcem była zapalona lampka, żarówka albo jasne okno. Palec powinien świecić na czerwono.</li>
+      <li style="display:list-item;border:0;padding:2px 0">Nie dociskaj mocno, bo zaciśnięte naczynia gaszą puls. Ciepłe dłonie dają lepszy sygnał.</li>
       <li style="display:list-item;border:0;padding:2px 0">Nie ruszaj się przez około 25 s.</li>
     </ol>
-    iPhone: Safari nie pozwala stronom włączać latarki, więc mierz przy jasnym świetle (lampa lub okno za palcem).
+    Pasek u dołu pokazuje jasność: w trybie bez latarki R powinno wynosić około 100–230.
   </section>
 
   <p class="disc">To ciekawostka, a nie wyrób medyczny. Wynik jest orientacyjny i nie nadaje się do diagnozy.</p>
@@ -162,14 +178,14 @@ const hrMax = age => Math.round(208 - 0.7*age);
 const ZONES = [ [57,'bardzo lekki wysiłek'], [64,'lekki wysiłek'], [77,'umiarkowany wysiłek'], [96,'intensywny wysiłek'], [999,'blisko maksimum'] ];
 const CTX = { rest:'Spoczynek (5 min)', wake:'Po przebudzeniu', ex:'Po wysiłku', caf:'Po kawie / w stresie' };
 const CTX_SHORT = { rest:'spoczynek', wake:'po przebudzeniu', ex:'po wysiłku', caf:'kawa / stres' };
-let cfg = { ageN:35, ctx:'rest', fit:false, meds:false };
+let cfg = { ageN:35, ctx:'rest', fit:false, meds:false, camId:'', noTorch:true };
 try{ Object.assign(cfg, JSON.parse(localStorage.getItem('puls-cfg')) || {}); }catch(e){}
 if(!(cfg.ageN >= 1 && cfg.ageN <= 110)) cfg.ageN = 35;
 function saveCfg(){ try{ localStorage.setItem('puls-cfg', JSON.stringify(cfg)); }catch(e){} }
 function paintCfg(){
   $('age').value = cfg.ageN;
   document.querySelectorAll('#ctxs .chip').forEach(b => b.classList.toggle('on', b.dataset.k === cfg.ctx));
-  $('fit').checked = cfg.fit; $('meds').checked = cfg.meds;
+  $('fit').checked = cfg.fit; $('meds').checked = cfg.meds; $('notorch').checked = cfg.noTorch;
   $('fit').parentElement.style.display = cfg.ageN >= 13 ? 'flex' : 'none';
   $('meds').parentElement.style.display = cfg.ageN >= 18 ? 'flex' : 'none';
 }
@@ -280,25 +296,66 @@ function setRing(p){ ring.style.strokeDashoffset = RING * (1 - Math.max(0, Math.
 function median(a){ if(!a.length) return NaN; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; }
 
 // ---------- camera ----------
-async function start(){
+function openCam(id){
+  const v = { width:{ ideal:320 }, height:{ ideal:240 }, frameRate:{ ideal:30 } };
+  if(id) v.deviceId = { exact:id }; else v.facingMode = { ideal:'environment' };
+  return navigator.mediaDevices.getUserMedia({ audio:false, video:v });
+}
+const capsOf = t => { try{ return t.getCapabilities ? t.getCapabilities() : {}; }catch(e){ return {}; } };
+// phones with several rear lenses: only the main one usually sits next to the flash
+async function findTorchCam(){
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  for(const d of devs){
+    try{
+      const s = await openCam(d.deviceId), t = s.getVideoTracks()[0];
+      const ok = capsOf(t).torch && t.getSettings().facingMode !== 'user';
+      s.getTracks().forEach(x => x.stop());
+      if(ok) return d.deviceId;
+    }catch(e){}
+  }
+  return null;
+}
+async function fillCams(){
   try{
-    stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{
-      facingMode:{ ideal:'environment' }, width:{ ideal:320 }, height:{ ideal:240 }, frameRate:{ ideal:30 } } });
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('cam'), cur = track ? track.getSettings().deviceId : '';
+    sel.innerHTML = '<option value="">automatycznie (przy latarce)</option>' + devs.map((d,i) =>
+      `<option value="${d.deviceId}">${(d.label || 'Aparat ' + (i+1)).replace(/[<>&"]/g,'')}</option>`).join('');
+    sel.value = cfg.camId && devs.some(d => d.deviceId === cfg.camId) ? cfg.camId : '';
+    camList = devs.map(d => d.deviceId);
+    camLabel = (devs.find(d => d.deviceId === cur) || {}).label || '';
+  }catch(e){}
+}
+let camList = [], camLabel = '', chan = 'r', expoT = 0;
+
+async function start(){
+  status('Uruchamiam aparat…');
+  try{
+    try{ stream = await openCam(cfg.camId || null); }
+    catch(e){ if(!cfg.camId) throw e; cfg.camId = ''; saveCfg(); stream = await openCam(null); }
+    track = stream.getVideoTracks()[0];
+    if(!cfg.noTorch && !cfg.camId && !capsOf(track).torch){
+      stream.getTracks().forEach(t => t.stop());
+      const id = await findTorchCam();
+      if(id){ cfg.autoCam = id; }
+      stream = await openCam(id || null); track = stream.getVideoTracks()[0];
+    }
   }catch(e){
     status('Brak dostępu do aparatu. Zezwól stronie na użycie kamery (strona musi być otwarta przez https).');
     return;
   }
   video.srcObject = stream;
   try{ await video.play(); }catch(e){}
-  track = stream.getVideoTracks()[0];
-  torchOk = await setTorch(true);
+  await fillCams();
+  chan = 'r'; expoT = 0;
+  torchOk = cfg.noTorch ? false : await setTorch(true);
   $('torch').classList.toggle('on', torchOn);
   try{ wakeLock = await navigator.wakeLock?.request('screen'); }catch(e){}
   running = true; samples = []; estimates = []; beats = []; phase = 'wait';
   $('result').style.display = 'none'; $('setup').classList.add('locked');
   $('go').textContent = 'Stop'; $('go').classList.add('stop');
   $('bpm').textContent = '--'; setRing(0);
-  status(torchOk ? 'Zakryj palcem <b>aparat i latarkę</b>.' : 'Zakryj palcem aparat. Latarka niedostępna, więc mierz przy jasnym świetle.');
+  status(torchOk ? 'Zakryj palcem <b>aparat i latarkę</b>.' : cfg.noTorch ? 'Zakryj palcem <b>obiektyw</b> i skieruj telefon tak, żeby <b>lampa lub okno świeciły przez palec</b>.' : 'Latarka się nie włączyła. Zakryj palcem obiektyw i ustaw <b>jasne światło za palcem</b>.');
   frameLoop();
 }
 
@@ -318,7 +375,7 @@ function stop(msg){
   if(stream) stream.getTracks().forEach(t => t.stop());
   stream = null; track = null;
   try{ wakeLock?.release(); }catch(e){} wakeLock = null;
-  $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('setup').classList.remove('locked');
+  $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('setup').classList.remove('locked'); lamp('off');
   if(msg) status(msg);
 }
 
@@ -341,7 +398,11 @@ function frameLoop(){
 
 // ---------- state machine ----------
 function step(now, r, g, b){
-  const covered = r > 25 && r > g*1.3 && r > b*1.3;
+  const covered = r > (torchOn ? 25 : 10) && r > g*1.15 && r > b*1.15;
+  diag(r, g);
+  lamp(!covered ? 'none' : r < 35 ? 'weak-dark' : r > 252 ? 'weak-bright' : 'ok');
+  // before measuring, nudge exposure so red isn't clipped at 255 (a clipped channel can't show the pulse)
+  if(phase !== 'measure' && covered && now - expoT > 700) adjustExposure(r);
   if(phase === 'wait'){
     if(covered){ phase = 'settle'; fingerSince = now; samples = samples.slice(-1); status('Dobrze. <b>Nie ruszaj się</b>, stabilizuję sygnał…'); }
     drawWave([]); return;
@@ -351,7 +412,12 @@ function step(now, r, g, b){
     status('Palec się zsunął. Zakryj <b>aparat' + (torchOk ? ' i latarkę' : '') + '</b> jeszcze raz.');
     return;
   }
-  const res = analyze(now);
+  const rr = analyze(now, 'r'), rg = analyze(now, 'g');
+  if(rr && rg){
+    const cur = chan === 'r' ? rr : rg, alt = chan === 'r' ? rg : rr;
+    if(alt.q > cur.q + 0.15 || (r > 250 && chan === 'r')) chan = chan === 'r' ? 'g' : 'r';
+  }
+  const res = chan === 'r' ? rr : rg;
   if(res) drawWave(res.y);
   if(phase === 'settle'){
     if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
@@ -364,11 +430,12 @@ function step(now, r, g, b){
       const q = Math.max(0, Math.min(1, res.q));
       const qi = $('q'); qi.style.width = (q*100)+'%';
       qi.style.background = q > .6 ? 'var(--ok)' : q > .4 ? 'var(--warn)' : 'var(--bad)';
-      if(res.q > 0.45 && now - fingerSince > 5000){
+      if(res.q > 0.4 && now - fingerSince > 5000){
         estimates.push(res.bpm);
         if(estimates.length > 15) $('bpm').textContent = Math.round(median(estimates.slice(-45)));
       }
-      if(res.beat && res.q > 0.4){ beat(); beats.push(res.bt); }
+      const minGap = res.bpm > 0 ? Math.max(300, 0.65*60000/res.bpm) : 330;   // skip the dicrotic (second) bump of each pulse
+      if(res.bt && res.bt - lastBeat > minGap && res.q > 0.35){ lastBeat = res.bt; beat(); beats.push(res.bt); }
     }
     if(p >= 1) finish();
   }
@@ -389,7 +456,7 @@ function finish(){
 }
 
 // ---------- signal processing ----------
-function analyze(now){
+function analyze(now, ch){
   const s = samples.filter(p => p.t >= now - WIN_MS);
   if(s.length < 45) return null;
   const n = Math.floor((s[s.length-1].t - s[0].t) / 1000 * FS);
@@ -399,7 +466,7 @@ function analyze(now){
     const t = t0 + i*1000/FS;
     while(j < s.length-2 && s[j+1].t < t) j++;
     const a = s[j], c = s[j+1], f = c.t === a.t ? 0 : Math.max(0, Math.min(1, (t-a.t)/(c.t-a.t)));
-    x[i] = -(a.r + (c.r - a.r)*f);          // inverted: more blood -> darker
+    x[i] = -(a[ch] + (c[ch] - a[ch])*f);    // inverted: more blood -> darker
   }
   // high-pass: subtract centred moving average (~1.2 s), low-pass: 4-tap smoothing
   const hw = Math.round(FS*0.6), hp = new Float64Array(n);
@@ -440,10 +507,39 @@ function analyze(now){
   for(let i=m-look;i<m-1;i++){
     if(yy[i] > 0.6*sd && yy[i] >= yy[i-1] && yy[i] > yy[i+1]){
       const bt = t0 + (i+e)*1000/FS;
-      if(bt - lastBeat > 60000/200 * 1.2 && now - bt < 400){ lastBeat = bt; beatNow = true; beatT = bt; }
+      if(now - bt < 400){ beatNow = true; beatT = bt; }
     }
   }
   return { y:yy, q:b, bpm, beat:beatNow, bt:beatT };
+}
+
+async function adjustExposure(r){
+  expoT = performance.now();
+  try{
+    const c = capsOf(track).exposureCompensation; if(!c) return;
+    const cur = track.getSettings().exposureCompensation ?? 0, st = c.step || 0.33;
+    let v = cur;
+    if(r > 245) v = Math.max(c.min, cur - st*2);
+    else if(r < (torchOn ? 140 : 170)) v = Math.min(c.max, cur + st);
+    if(v !== cur) await track.applyConstraints({ advanced:[{ exposureCompensation:v }] });
+  }catch(e){}
+}
+let lampState = '';
+function lamp(st){
+  if(st === lampState) return; lampState = st;
+  const T = {
+    off: ['', 'Aparat wyłączony'],
+    none: ['none', 'Nie widzę palca na tym aparacie'],
+    'weak-dark': ['weak', 'Palec wykryty, ale za ciemno: dodaj światła za palcem'],
+    'weak-bright': ['weak', 'Prześwietlone: przyłóż palec lżej albo odsuń od światła'],
+    ok: ['ok', 'Palec na właściwym aparacie ✓']
+  }[st];
+  $('lamp').className = 'lamp ' + T[0]; $('lamp').lastElementChild.textContent = T[1];
+  document.querySelector('.cam').classList.toggle('ok', st === 'ok');
+}
+function diag(r, g){
+  $('diag').textContent = (camLabel ? camLabel.slice(0,28) + ' · ' : '') + (torchOn ? 'latarka ✓' : 'bez latarki') +
+    ' · R ' + Math.round(r) + ' G ' + Math.round(g) + ' · kanał ' + chan.toUpperCase() + (r > 250 ? ' · prześwietlone' : '');
 }
 
 // ---------- output ----------
@@ -517,6 +613,19 @@ $('age').onchange = () => { if(running){ paintCfg(); return; } setAge($('age').v
 $('ageMinus').onclick = () => { if(!running) setAge(cfg.ageN - 1); };
 $('agePlus').onclick = () => { if(!running) setAge(cfg.ageN + 1); };
 $('meds').onchange = () => { cfg.meds = $('meds').checked; saveCfg(); };
+$('notorch').onchange = () => { cfg.noTorch = $('notorch').checked; saveCfg(); if(running){ stop(); start(); } };
+async function switchCam(id){
+  cfg.camId = id; saveCfg();
+  if(running){ stop(); await start(); }
+}
+$('cam').onchange = () => switchCam($('cam').value);
+$('camNext').onclick = async () => {
+  if(!camList.length) await fillCams();
+  if(!camList.length){ status('Najpierw naciśnij Start, żeby zobaczyć listę aparatów.'); return; }
+  const cur = cfg.camId || (track ? track.getSettings().deviceId : '');
+  const i = camList.indexOf(cur), id = camList[(i+1) % camList.length];
+  $('cam').value = id; switchCam(id);
+};
 $('fit').onchange = () => { cfg.fit = $('fit').checked; saveCfg(); };
 paintCfg();
 renderHist(); drawWave([]);
