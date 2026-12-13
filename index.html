@@ -124,12 +124,21 @@
   .save{width:100%;margin-top:14px;background:linear-gradient(135deg,#4a9be6,#2f74c0);color:#fff;font-size:16px;padding:13px}
   .agebox.err{outline:2px solid var(--bad)}
   .play{width:100%;margin-top:12px;background:linear-gradient(135deg,#f58a9a,#e0566d);color:#fff;font-size:16px;padding:12px;box-shadow:0 6px 16px rgba(224,86,109,.25)}
+  .inapp{display:none;background:#fff4e0;color:#7a4e0e;border-radius:14px;padding:12px 14px;margin-bottom:8px;font-size:13px;line-height:1.4;box-shadow:var(--sh)}
+  .inapp.show{display:block}.inapp p{margin:4px 0 10px}
+  .iabtn{display:flex;gap:8px}.go2{flex:1;text-align:center;background:linear-gradient(135deg,#4a9be6,#2f74c0);color:#fff;border-radius:12px;padding:11px;font-weight:600;text-decoration:none}
+  .cp{background:var(--card);color:var(--txt);padding:11px 14px;font-size:14px}
   .small{font-size:12px;color:var(--mut);line-height:1.5}
 </style>
 </head>
 <body>
 <main>
-  <div class="ver" id="ver">Cardio Shock v2.2 · 13.12.2026, 19:50</div>
+  <div class="inapp" id="inapp">
+    <b>Otwórz w swojej przeglądarce</b>
+    <p>Wbudowana przeglądarka (np. Messenger lub Facebook) zwykle nie daje dostępu do aparatu. Otwórz stronę w Chrome, Safari lub innej przeglądarce, której zwykle używasz.</p>
+    <div class="iabtn"><a id="openChrome" class="go2">Otwórz w przeglądarce</a><button id="copyLink" class="cp">Kopiuj link</button></div>
+  </div>
+  <div class="ver" id="ver">Cardio Shock v2.4 · 13.12.2026, 20:05</div>
   <header>
     <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
     <div class="hbtn">
@@ -212,7 +221,7 @@ const sctx = sc.getContext('2d', { willReadFrequently: true });
 const FS = 30, WIN_MS = 10000, SETTLE_MS = 3000, MEASURE_MS = 30000, RING = 741.4;
 let stream = null, track = null, running = false, phase = 'idle';
 let samples = [], estimates = [], fingerSince = 0, measureStart = 0;
-let rec = [];
+let rec = [], liveBpm = 0, lastPulse = 0;
 let lastBeat = 0, torchOk = false, torchOn = false, sound = false, actx = null, wakeLock = null;
 let lastY = [], beats = [];
 
@@ -400,6 +409,17 @@ async function fillCams(){
     if(k >= 0 && cfg.backCams.length > 1) camLabel += ' (' + (k+1) + '/' + cfg.backCams.length + ')';
   }catch(e){}
 }
+// in-app browsers (Messenger, Facebook, Instagram, other WebViews) usually block the camera
+const UA = navigator.userAgent || '';
+const inApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|; wv\)/i.test(UA);
+const isAndroid = /Android/i.test(UA);
+function showInApp(on){
+  $('inapp').classList.toggle('show', on);
+  const url = location.href;
+  // Android: a VIEW intent without a package opens the phone's default browser (or asks which one)
+  $('openChrome').href = isAndroid ? 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=' + encodeURIComponent(url) + ';end' : url;
+  if(!isAndroid){ $('openChrome').removeAttribute('href'); $('openChrome').textContent = 'Menu ⋯ → Otwórz w przeglądarce'; }
+}
 let camLabel = '', chan = 'r', expoT = 0, tryCam = '', camTries = 0;
 let phone = '';
 try{ navigator.userAgentData?.getHighEntropyValues(['model']).then(v => { phone = v.model || ''; }); }catch(e){}
@@ -420,7 +440,14 @@ async function start(){
     catch(e){ if(!want) throw e; tryCam = ''; cfg.mainCam = ''; saveCfg(); stream = await openCam(null); }
     track = stream.getVideoTracks()[0];
   }catch(e){
-    status('Brak dostępu do aparatu. Zezwól stronie na użycie kamery (strona musi być otwarta przez https).');
+    const n = e && e.name;
+    if(inApp) showInApp(true);
+    if(n === 'NotAllowedError' || n === 'SecurityError')
+      status(inApp ? 'Ta wbudowana przeglądarka nie pozwala używać aparatu. Otwórz stronę w swojej przeglądarce (przycisk u góry).'
+                   : 'Odmówiono dostępu do aparatu. Dotknij ikony obok adresu strony → Uprawnienia → Aparat → Zezwalaj, i odśwież stronę.');
+    else if(n === 'NotFoundError' || n === 'OverconstrainedError') status('Nie znaleziono aparatu. Spróbuj ponownie albo w innej przeglądarce.');
+    else if(n === 'NotReadableError') status('Aparat jest zajęty przez inną aplikację. Zamknij ją i spróbuj ponownie.');
+    else status('Nie udało się uruchomić aparatu' + (n ? ' (' + n + ')' : '') + '. Otwórz stronę w Chrome, Safari lub innej przeglądarce.');
     return;
   }
   video.srcObject = stream;
@@ -486,7 +513,10 @@ function frameLoop(gen){
 let switching = false;
 let spread = 99, lastFrame = 0, waitSince = 0, forced = false, expoN = 0;
 function step(now, r, g, b){
-  const covered = forced || (r > 8 && ((r > g*1.15 && r > b*1.15) || (spread < 9 && r >= g)));
+  // finger on the lens = strongly red AND almost featureless; walls/floors fail one of these.
+  // Stricter to start, a little looser once measuring so small wobbles don't abort the test.
+  const strict = phase === 'wait';
+  const covered = forced || (r > 8 && r > g*(strict ? 2.0 : 1.6) && r > b*(strict ? 2.0 : 1.6) && spread < (strict ? 15 : 30));
   diag(r, g);
   lamp(!covered ? 'none' : r < 35 ? 'weak-dark' : r > 252 ? 'weak-bright' : 'ok');
   // before measuring, nudge exposure so red isn't clipped at 255 (a clipped channel can't show the pulse)
@@ -508,7 +538,7 @@ function step(now, r, g, b){
     drawWave([]); return;
   }
   if(!covered){
-    phase = 'wait'; waitSince = 0; estimates = []; specAcc = null; specN = 0; specHist = []; extra = 0; rec = []; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
+    phase = 'wait'; waitSince = 0; estimates = []; specAcc = null; specN = 0; specHist = []; extra = 0; rec = []; liveBpm = 0; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
     status('Palec się zsunął. Zakryj <b>obiektyw</b> jeszcze raz.');
     return;
   }
@@ -520,7 +550,7 @@ function step(now, r, g, b){
   const res = chan === 'r' ? rr : rg;
   if(res) drawWave(res.y);
   if(phase === 'settle'){
-    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; rec = []; specAcc = null; specN = 0; lastSpec = 0; specHist = []; extra = 0; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
+    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; rec = []; liveBpm = 0; lastPulse = 0; specAcc = null; specN = 0; lastSpec = 0; specHist = []; extra = 0; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
     return;
   }
   if(phase === 'measure'){
@@ -537,11 +567,19 @@ function step(now, r, g, b){
       if(res.q > 0.4 && now - fingerSince > 5000) estimates.push(res.bpm);
       // live value only when two independent methods agree, so no wrong number flashes up
       const ac = estimates.length > 15 ? median(estimates.slice(-45)) : NaN;
-      if(sp && specN >= 4 && Math.abs(ac - sp.bpm) <= 6) $('bpm').textContent = Math.round(ac);
-      else if(sp && sp.snr > 3 && specN >= 15 && stableSpec(sp.bpm)) $('bpm').textContent = Math.round(sp.bpm);
+      if(sp && specN >= 4 && Math.abs(ac - sp.bpm) <= 6){ liveBpm = ac; $('bpm').textContent = Math.round(ac); }
+      else if(sp && sp.snr > 3 && specN >= 15 && stableSpec(sp.bpm)){ liveBpm = sp.bpm; $('bpm').textContent = Math.round(sp.bpm); }
       const minGap = res.bpm > 0 ? Math.max(300, 0.65*60000/res.bpm) : 330;   // skip the dicrotic (second) bump of each pulse
-      if(res.bt && res.bt - lastBeat > minGap && res.q > 0.35){ lastBeat = res.bt; beat(); beats.push(res.bt); }
+      if(res.bt && res.bt - lastBeat > minGap && res.q > 0.35){
+        lastBeat = res.bt; beats.push(res.bt);
+        // a clearly detected beat: play it (unless the pacer just played) and re-align the pacer to it
+        const per = liveBpm > 0 ? 60000/liveBpm : 0;
+        if(!per || now - lastPulse > per*0.5) beat();
+        lastPulse = now;
+      }
     }
+    // pacer: once the heart rate is known, keep the beat going (sound + heart) even when single beats are too faint to detect
+    if(liveBpm > 0 && now - lastPulse >= 60000/liveBpm){ lastPulse = now; beat(); }
     if(p >= 1) finish();
   }
 }
@@ -841,6 +879,11 @@ document.addEventListener('click', e => {
   if(sh && (e.target === sh || e.target.closest('.x'))){ sh.classList.remove('open'); if(playTimers.length){ playTimers.forEach(clearTimeout); playTimers = []; } }
 });
 $('redetect').onclick = () => { cfg.mainCam = ''; cfg.camInfo = []; cfg.backCams = []; saveCfg(); $('redetect').textContent = 'Gotowe: aparat zostanie wykryty przy następnym Starcie'; };
+$('copyLink').onclick = async () => {
+  try{ await navigator.clipboard.writeText(location.href); $('copyLink').textContent = 'Skopiowano ✓'; }
+  catch(e){ $('copyLink').textContent = location.href; }
+};
+if(inApp) showInApp(true);
 $('force').onclick = () => { forced = true; $('force').style.display = 'none'; };
 window.addEventListener('error', e => status('Błąd aplikacji: ' + (e.message || e) + '. Zrób zrzut ekranu i wyślij go.'));
 window.addEventListener('unhandledrejection', e => status('Błąd aparatu: ' + ((e.reason && (e.reason.name + ' ' + e.reason.message)) || e.reason) + '.'));
