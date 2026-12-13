@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eaf4fd">
+<title>Cardio Shock – pomiar tętna</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='lg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235fb0f0'/%3E%3Cstop offset='1' stop-color='%232560b0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23lg)'/%3E%3Ccircle cx='32' cy='32' r='25' fill='none' stroke='%23fff' stroke-opacity='.35' stroke-width='2'/%3E%3Cpath d='M36 8 L17 36 H30 L26 56 L47 26 H34 Z' fill='%23fff' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root{--bg:#f3f8fd;--card:#ffffff;--line:#dfe9f4;--txt:#1d3557;--mut:#6b84a3;--red:#3a86d4;--heart:#f07386;--bad:#e8707f;--ok:#46b487;--warn:#eea53c;--sh:0 4px 18px rgba(58,134,212,.10)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:linear-gradient(180deg,#e6f2fc 0%,#f7fbff 45%,#f3f8fd 100%) fixed;color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:460px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  h1{font-size:22px;margin:0;display:flex;align-items:center;gap:10px;font-weight:800;font-style:italic;letter-spacing:-.3px;color:var(--txt)}
+  h1 b{color:var(--red);font-weight:800}
+  .logo{display:flex;width:40px;height:40px;filter:drop-shadow(0 4px 8px rgba(37,96,176,.3))}
+  .cam{width:44px;height:44px;border-radius:50%;overflow:hidden;border:2px solid var(--line);background:#dfe9f4}
+  .cam video{width:100%;height:100%;object-fit:cover}
+  .dial{position:relative;width:260px;height:260px;margin:12px auto 4px;border-radius:50%;background:radial-gradient(circle,#ffffff 58%,rgba(255,255,255,0) 72%)}
+  .dial>svg{position:absolute;inset:0;transform:rotate(-90deg)}
+  .dial .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .heart{width:46px;height:46px;fill:var(--heart);transition:transform .12s ease-out;filter:drop-shadow(0 4px 10px rgba(240,115,134,.35))}
+  .heart.beat{transform:scale(1.28)}
+  .bpm{font-size:72px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;margin-top:4px}
+  .unit{color:var(--mut);font-size:14px;letter-spacing:2px}
+  #status{text-align:center;min-height:44px;color:var(--mut);font-size:15px;line-height:1.4;padding:0 8px}
+  #status b{color:var(--txt)}
+  .quality{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mut);margin:4px 0 10px}
+  .qbar{width:120px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+  .qbar i{display:block;height:100%;width:0;background:var(--warn);transition:width .3s,background .3s}
+  canvas#wave{width:100%;height:90px;background:var(--card);box-shadow:var(--sh);border-radius:14px;display:block}
+  .row{display:flex;gap:10px;margin-top:14px}
+  button{font:inherit;border:0;border-radius:14px;padding:16px;font-weight:600;font-size:17px;cursor:pointer}
+  #go{flex:1;background:linear-gradient(135deg,#4a9be6,#2f74c0);color:#fff;box-shadow:0 6px 18px rgba(47,116,192,.28)}
+  #go.stop{background:var(--card);color:var(--txt);box-shadow:var(--sh)}
+  .tog{background:var(--card);box-shadow:var(--sh);color:var(--mut);padding:16px 14px;font-size:20px}
+  .tog.on{color:var(--txt);outline:2px solid var(--red)}
+  section{margin-top:22px;background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:14px 16px}
+  section h2{font-size:14px;color:var(--mut);margin:0 0 8px;font-weight:600;display:flex;justify-content:space-between}
+  section h2 button{background:none;color:var(--mut);padding:0;font-size:13px;font-weight:500}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+  li:first-child{border-top:0}
+  li b{font-size:18px}
+  li span{color:var(--mut);font-size:13px;align-self:center}
+  .hint{font-size:13px;color:var(--mut);line-height:1.5}
+  .hint ol{padding-left:18px;margin:6px 0}
+  .disc{font-size:12px;color:var(--mut);text-align:center;margin-top:18px;line-height:1.5}
+  .setup{background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:10px 14px 14px;margin:8px 0}
+  .setup .lbl{font-size:13px;color:var(--mut);margin:8px 0 6px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{background:#f5f9fe;color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:9px 12px;font-size:14px;font-weight:500}
+  .chip.on{background:var(--red);border-color:var(--red);color:#fff}
+  .setup.locked .chip{opacity:.5}
+  .check{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:12px}
+  .check input{width:20px;height:20px;accent-color:var(--red)}
+  .agerow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
+  .agerow .lbl{margin:0;font-size:14px;color:var(--txt);font-weight:500}
+  .agebox{display:flex;align-items:center;background:#f5f9fe;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .agebox input{width:56px;border:0;background:none;text-align:center;font:600 18px system-ui,sans-serif;color:var(--txt);padding:8px 0;-moz-appearance:textfield}
+  .agebox input::-webkit-inner-spin-button,.agebox input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .step{background:none;color:var(--red);font-size:22px;padding:6px 14px;border-radius:0;font-weight:500}
+  .setup.locked .agebox{opacity:.5}
+  .zone{height:8px;border-radius:4px;background:linear-gradient(90deg,#a8d5f5,#5fb0f0,#46b487,#eea53c,#e8707f);position:relative;margin:10px 0 4px}
+  .zone i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--txt);transform:translateX(-50%)}
+  #tacho{width:100%;height:130px;display:block;margin-top:6px}
+  .tl{font-size:13px;font-weight:600;color:var(--txt);margin-top:12px}
+  .tc{font-size:12px;color:var(--mut);margin-top:2px}
+  .zl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+  #result{display:none;background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:14px 16px;margin:10px 0;line-height:1.5;font-size:15px}
+  #result .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:6px;color:#fff}
+  #result p{margin:6px 0}
+  #result .sos{font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+  .logo svg{width:100%;height:100%}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
+    <div class="cam"><video id="video" playsinline muted></video></div>
+  </header>
+
+  <div class="setup" id="setup">
+    <div class="agerow">
+      <label for="age" class="lbl">Twój wiek</label>
+      <div class="agebox"><button type="button" class="step" id="ageMinus" aria-label="mniej">−</button><input id="age" type="number" inputmode="numeric" min="1" max="110" value="35"><button type="button" class="step" id="agePlus" aria-label="więcej">+</button></div>
+    </div>
+    <div class="lbl">Co robiłeś przed pomiarem?</div>
+    <div class="chips" id="ctxs"></div>
+    <label class="check"><input type="checkbox" id="fit"> Regularnie trenuję wytrzymałościowo</label>
+    <label class="check"><input type="checkbox" id="meds"> Biorę leki na serce lub ciśnienie</label>
+  </div>
+
+  <div class="dial">
+    <svg viewBox="0 0 260 260"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4f4"/><stop offset="1" stop-color="#2f74c0"/></linearGradient></defs>
+      <circle cx="130" cy="130" r="118" fill="none" stroke="#e1ecf7" stroke-width="12"/>
+      <circle id="ring" cx="130" cy="130" r="118" fill="none" stroke="url(#rg)" stroke-width="12" stroke-linecap="round" stroke-dasharray="741.4" stroke-dashoffset="741.4"/>
+    </svg>
+    <div class="center">
+      <svg class="heart" id="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <div class="bpm" id="bpm">--</div>
+      <div class="unit">BPM</div>
+    </div>
+  </div>
+
+  <div id="status">Naciśnij <b>Start</b>, a potem zakryj palcem tylny aparat i latarkę.</div>
+  <div class="quality">Sygnał <div class="qbar"><i id="q"></i></div></div>
+  <div id="result"></div>
+
+  <canvas id="wave"></canvas>
+
+  <div class="row">
+    <button id="go">Start</button>
+    <button class="tog" id="snd" title="Dźwięk uderzeń">🔇</button>
+    <button class="tog" id="torch" title="Latarka">🔦</button>
+  </div>
+
+  <section>
+    <h2>Historia <button id="clr">wyczyść</button></h2>
+    <ul id="hist"></ul>
+  </section>
+
+  <section class="hint">
+    <h2>Jak mierzyć</h2>
+    <ol>
+      <li style="display:list-item;border:0;padding:2px 0">Usiądź i odpocznij chwilę.</li>
+      <li style="display:list-item;border:0;padding:2px 0">Opuszkiem palca wskazującego delikatnie zakryj obiektyw <b>i</b> latarkę. Nie dociskaj mocno.</li>
+      <li style="display:list-item;border:0;padding:2px 0">Nie ruszaj się przez około 25 s.</li>
+    </ol>
+    iPhone: Safari nie pozwala stronom włączać latarki, więc mierz przy jasnym świetle (lampa lub okno za palcem).
+  </section>
+
+  <p class="disc">To ciekawostka, a nie wyrób medyczny. Wynik jest orientacyjny i nie nadaje się do diagnozy.</p>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const video = $('video'), ring = $('ring'), heart = $('heart');
+const wave = $('wave'), wctx = wave.getContext('2d');
+const sc = document.createElement('canvas'); sc.width = 32; sc.height = 24;
+const sctx = sc.getContext('2d', { willReadFrequently: true });
+
+const FS = 30, WIN_MS = 8000, SETTLE_MS = 3000, MEASURE_MS = 20000, RING = 741.4;
+let stream = null, track = null, running = false, phase = 'idle';
+let samples = [], estimates = [], fingerSince = 0, measureStart = 0;
+let lastBeat = 0, torchOk = false, torchOn = false, sound = false, actx = null, wakeLock = null;
+let lastY = [], beats = [];
+
+// typical RESTING ranges (Cleveland Clinic); adults share one range regardless of age
+function restRange(age){
+  if(age < 3)  return { n:'1–3 lata',  lo:98, hi:140 };
+  if(age < 5)  return { n:'3–5 lat',   lo:80, hi:120 };
+  if(age < 13) return { n:'5–12 lat',  lo:75, hi:118 };
+  if(age < 18) return { n:'13–17 lat', lo:60, hi:100 };
+  return { n:'dorosłych', lo:60, hi:100 };
+}
+// age-predicted max HR (Tanaka 2001), adults only
+const hrMax = age => Math.round(208 - 0.7*age);
+const ZONES = [ [57,'bardzo lekki wysiłek'], [64,'lekki wysiłek'], [77,'umiarkowany wysiłek'], [96,'intensywny wysiłek'], [999,'blisko maksimum'] ];
+const CTX = { rest:'Spoczynek (5 min)', wake:'Po przebudzeniu', ex:'Po wysiłku', caf:'Po kawie / w stresie' };
+const CTX_SHORT = { rest:'spoczynek', wake:'po przebudzeniu', ex:'po wysiłku', caf:'kawa / stres' };
+let cfg = { ageN:35, ctx:'rest', fit:false, meds:false };
+try{ Object.assign(cfg, JSON.parse(localStorage.getItem('puls-cfg')) || {}); }catch(e){}
+if(!(cfg.ageN >= 1 && cfg.ageN <= 110)) cfg.ageN = 35;
+function saveCfg(){ try{ localStorage.setItem('puls-cfg', JSON.stringify(cfg)); }catch(e){} }
+function paintCfg(){
+  $('age').value = cfg.ageN;
+  document.querySelectorAll('#ctxs .chip').forEach(b => b.classList.toggle('on', b.dataset.k === cfg.ctx));
+  $('fit').checked = cfg.fit; $('meds').checked = cfg.meds;
+  $('fit').parentElement.style.display = cfg.ageN >= 13 ? 'flex' : 'none';
+  $('meds').parentElement.style.display = cfg.ageN >= 18 ? 'flex' : 'none';
+}
+function chips(el, map, key){
+  el.innerHTML = Object.entries(map).map(([k,v]) => `<button class="chip" data-k="${k}">${typeof v === 'string' ? v : v.n}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('.chip'); if(!b || running) return; cfg[key] = b.dataset.k; saveCfg(); paintCfg(); };
+}
+
+function regularity(){
+  const iv = [];
+  for(let i=1;i<beats.length;i++){ const d = beats[i]-beats[i-1]; if(d >= 300 && d <= 2000) iv.push(d); }
+  if(iv.length < 10) return { kind:'few' };
+  const med = median(iv);
+  const ok = iv.filter(d => d > med*0.6 && d < med*1.6);
+  if(ok.length < iv.length*0.8) return { kind:'noisy' };   // many missed/extra detections -> signal problem
+  const mean = ok.reduce((a,b)=>a+b,0)/ok.length;
+  let ss = 0; for(let i=1;i<ok.length;i++) ss += (ok[i]-ok[i-1])**2;
+  const r = Math.sqrt(ss/(ok.length-1)) / mean;
+  return { kind: r > 0.12 ? 'irregular' : 'regular', r };
+}
+
+function interpret(bpm, reg, prev){
+  const age = cfg.ageN, a = restRange(age), adult = age >= 13, grown = age >= 18;
+  const lo = cfg.fit && adult ? 40 : a.lo, hi = a.hi;
+  const meds = cfg.meds && grown;
+  let tag, col, txt = [];
+  if(cfg.ctx === 'ex'){
+    tag = 'Tętno po wysiłku'; col = '#6aa6e8';
+    if(grown){
+      const mx = hrMax(age), pct = Math.round(bpm/mx*100), z = ZONES.find(z => pct < z[0])[1];
+      txt.push(`<b>${pct}% Twojego tętna maksymalnego</b> (szacunkowo ~${mx} BPM dla wieku ${age} lat), czyli ${z}.` +
+        `<div class="zone"><i style="left:${Math.min(100,Math.max(0,(pct-40)/60*100))}%"></i></div><div class="zl"><span>40%</span><span>lekki</span><span>umiark.</span><span>intens.</span><span>100%</span></div>`);
+      if(meds) txt.push('Leki na serce lub ciśnienie (np. beta-blokery) mogą ograniczać wzrost tętna przy wysiłku, więc ta skala może Cię nie dotyczyć.');
+    }
+    if(bpm > hi) txt.push(`Po wysiłku tętno powyżej normy spoczynkowej (${lo}–${hi}) jest czymś normalnym, więc tego wyniku nie oceniam jako za wysokiego. Zmierz ponownie po 1–2 minutach odpoczynku. Im szybciej tętno spada, tym lepiej.`);
+    else txt.push(`Tętno wróciło już do zakresu spoczynkowego (${lo}–${hi} BPM).`);
+    if(prev && prev.ctx === 'ex' && Date.now() - prev.t < 5*60000 && prev.bpm > bpm){
+      txt.push(`<b>Spadek o ${prev.bpm - bpm} BPM</b> w ciągu ${Math.round((Date.now()-prev.t)/1000)} s od poprzedniego pomiaru.`);
+    }
+  } else if(bpm >= lo && bpm <= hi){
+    tag = 'W typowym zakresie'; col = 'var(--ok)';
+    txt.push(`Typowe tętno spoczynkowe dla ${grown ? 'dorosłych (niezależnie od wieku)' : 'wieku ' + a.n}: ${lo}–${hi} BPM${cfg.fit && adult ? ' (z uwzględnieniem treningu)' : ''}.`);
+  } else if(bpm > hi){
+    tag = 'Powyżej typowego zakresu'; col = 'var(--warn)';
+    if(cfg.ctx === 'caf') txt.push(`Kawa, nikotyna i stres podnoszą tętno, więc tak może być. Powtórz pomiar później, w spoczynku. Typowy zakres spoczynkowy to ${lo}–${hi} BPM.`);
+    else txt.push(`Typowy zakres spoczynkowy to ${lo}–${hi} BPM. Częste przyczyny wyższego wyniku: ruch tuż przed pomiarem, stres, kawa, gorączka albo odwodnienie. Posiedź spokojnie 5 minut i powtórz. Jeśli w spoczynku regularnie wychodzi powyżej ${hi}, warto powiedzieć o tym lekarzowi.`);
+  } else {
+    tag = 'Poniżej typowego zakresu'; col = 'var(--warn)';
+    if(meds) txt.push('Leki na serce lub ciśnienie (np. beta-blokery) często celowo spowalniają tętno, więc niższy wynik może być oczekiwany. Jeśli lekarz podał Ci docelowy zakres, kieruj się nim.');
+    txt.push(`Typowy zakres spoczynkowy to ${lo}–${hi} BPM. U osób wytrenowanych niższe tętno bywa normalne${adult && !cfg.fit ? ' (zaznacz wtedy opcję treningu)' : ''}. Sprawdź, czy palec nie był za mocno dociśnięty, i powtórz pomiar. Jeśli niskie tętno idzie w parze z zawrotami głowy, osłabieniem albo omdleniami, skontaktuj się z lekarzem.`);
+  }
+  const R = {
+    few: 'Rytm: za mało czystych uderzeń, żeby ocenić regularność.',
+    noisy: 'Rytm: sygnał był zbyt zaszumiony, żeby ocenić regularność. Spróbuj trzymać palec nieruchomiej.',
+    regular: 'Rytm: odstępy między uderzeniami były równe.',
+    irregular: 'Rytm: <b>odstępy między uderzeniami były nierówne.</b> Najczęściej to efekt poruszenia palcem, więc powtórz pomiar w bezruchu. Jeśli nierówny rytm wychodzi w kolejnych pomiarach albo czujesz kołatanie serca, pokaż to lekarzowi. Ta aplikacja nie potrafi rozpoznać arytmii, tylko ją zasygnalizować.'
+  };
+  txt.push(R[reg.kind]);
+  const el = $('result');
+  el.innerHTML = `<span class="tag" style="background:${col}">${tag}</span>` + txt.map(t => `<p>${t}</p>`).join('') +
+    (beats.length > 6 ? `<div class="tl">Tachogram: odstępy między uderzeniami</div><canvas id="tacho"></canvas><div class="tc">Spokojna linia w zielonym pasie oznacza równy rytm. Poszarpane schodki to nierówne odstępy, najczęściej przez ruch palca. Szare kółka to uderzenia, których aplikacja nie była pewna.</div>` : '') +
+    `<div class="sos">Ból w klatce piersiowej, duszność, omdlenie lub silne kołatanie serca? Nie mierz dalej, tylko dzwoń pod 112.</div>`;
+  el.style.display = 'block';
+  drawTacho();
+}
+
+function drawTacho(){
+  const c = $('tacho'); if(!c) return;
+  const iv = [];
+  for(let i=1;i<beats.length;i++){ const d = beats[i]-beats[i-1]; if(d >= 300 && d <= 2000) iv.push(d); }
+  if(iv.length < 3) return;
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W*dpr; c.height = H*dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const med = median(iv);
+  let lo = Math.min(...iv, med*0.75), hi = Math.max(...iv, med*1.25);
+  lo = Math.floor(lo/100)*100; hi = Math.ceil(hi/100)*100;
+  const L = 54, R = 8, T = 8, B = 18;
+  const X = i => L + (iv.length === 1 ? 0 : i/(iv.length-1)*(W-L-R));
+  const Y = v => T + (1-(v-lo)/(hi-lo))*(H-T-B);
+  g.font = '11px system-ui,sans-serif'; g.textBaseline = 'middle';
+  // grid
+  const step = (hi-lo) > 800 ? 200 : 100;
+  for(let v=lo; v<=hi; v+=step){
+    g.strokeStyle = '#e6eef7'; g.lineWidth = 1; g.beginPath(); g.moveTo(L,Y(v)); g.lineTo(W-R,Y(v)); g.stroke();
+    g.fillStyle = '#6b84a3'; g.textAlign = 'right'; g.fillText(v + ' ms', L-6, Y(v));
+  }
+  // median band (±12%)
+  g.fillStyle = 'rgba(70,180,135,.10)';
+  g.fillRect(L, Y(med*1.12), W-L-R, Y(med*0.88)-Y(med*1.12));
+  g.setLineDash([4,4]); g.strokeStyle = '#46b487'; g.beginPath(); g.moveTo(L,Y(med)); g.lineTo(W-R,Y(med)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#6b84a3'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillText('uderzenie 1', L, H-3); g.textAlign = 'right'; g.fillText(iv.length + 1 + '', W-R, H-3);
+  // line
+  g.strokeStyle = '#3a86d4'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  iv.forEach((v,i) => i ? g.lineTo(X(i),Y(v)) : g.moveTo(X(i),Y(v))); g.stroke();
+  // dots
+  iv.forEach((v,i) => {
+    const bad = v < med*0.6 || v > med*1.6;
+    g.beginPath(); g.arc(X(i), Y(v), 3.5, 0, 7);
+    if(bad){ g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#a5b4c6'; g.lineWidth = 1.5; g.stroke(); }
+    else { g.fillStyle = '#2f74c0'; g.fill(); }
+  });
+}
+
+function status(html){ $('status').innerHTML = html; }
+function setRing(p){ ring.style.strokeDashoffset = RING * (1 - Math.max(0, Math.min(1, p))); }
+function median(a){ if(!a.length) return NaN; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; }
+
+// ---------- camera ----------
+async function start(){
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{
+      facingMode:{ ideal:'environment' }, width:{ ideal:320 }, height:{ ideal:240 }, frameRate:{ ideal:30 } } });
+  }catch(e){
+    status('Brak dostępu do aparatu. Zezwól stronie na użycie kamery (strona musi być otwarta przez https).');
+    return;
+  }
+  video.srcObject = stream;
+  try{ await video.play(); }catch(e){}
+  track = stream.getVideoTracks()[0];
+  torchOk = await setTorch(true);
+  $('torch').classList.toggle('on', torchOn);
+  try{ wakeLock = await navigator.wakeLock?.request('screen'); }catch(e){}
+  running = true; samples = []; estimates = []; beats = []; phase = 'wait';
+  $('result').style.display = 'none'; $('setup').classList.add('locked');
+  $('go').textContent = 'Stop'; $('go').classList.add('stop');
+  $('bpm').textContent = '--'; setRing(0);
+  status(torchOk ? 'Zakryj palcem <b>aparat i latarkę</b>.' : 'Zakryj palcem aparat. Latarka niedostępna, więc mierz przy jasnym świetle.');
+  frameLoop();
+}
+
+async function setTorch(on){
+  try{
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if(!caps.torch) return false;
+    await track.applyConstraints({ advanced:[{ torch:on }] });
+    torchOn = on; return true;
+  }catch(e){ return false; }
+}
+
+function stop(msg){
+  running = false; phase = 'idle';
+  if(track && torchOn){ try{ track.applyConstraints({ advanced:[{ torch:false }] }); }catch(e){} }
+  torchOn = false; $('torch').classList.remove('on');
+  if(stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null;
+  try{ wakeLock?.release(); }catch(e){} wakeLock = null;
+  $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('setup').classList.remove('locked');
+  if(msg) status(msg);
+}
+
+function frameLoop(){
+  if(!running) return;
+  if(video.readyState >= 2){
+    sctx.drawImage(video, 0, 0, sc.width, sc.height);
+    const d = sctx.getImageData(0, 0, sc.width, sc.height).data;
+    let r=0,g=0,b=0; const n = d.length/4;
+    for(let i=0;i<d.length;i+=4){ r+=d[i]; g+=d[i+1]; b+=d[i+2]; }
+    r/=n; g/=n; b/=n;
+    const t = performance.now();
+    samples.push({ t, r, g, b });
+    while(samples.length && samples[0].t < t - WIN_MS - 1000) samples.shift();
+    step(t, r, g, b);
+  }
+  if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(frameLoop);
+  else requestAnimationFrame(frameLoop);
+}
+
+// ---------- state machine ----------
+function step(now, r, g, b){
+  const covered = r > 25 && r > g*1.3 && r > b*1.3;
+  if(phase === 'wait'){
+    if(covered){ phase = 'settle'; fingerSince = now; samples = samples.slice(-1); status('Dobrze. <b>Nie ruszaj się</b>, stabilizuję sygnał…'); }
+    drawWave([]); return;
+  }
+  if(!covered){
+    phase = 'wait'; estimates = []; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
+    status('Palec się zsunął. Zakryj <b>aparat' + (torchOk ? ' i latarkę' : '') + '</b> jeszcze raz.');
+    return;
+  }
+  const res = analyze(now);
+  if(res) drawWave(res.y);
+  if(phase === 'settle'){
+    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
+    return;
+  }
+  if(phase === 'measure'){
+    const p = (now - measureStart) / MEASURE_MS;
+    setRing(p);
+    if(res){
+      const q = Math.max(0, Math.min(1, res.q));
+      const qi = $('q'); qi.style.width = (q*100)+'%';
+      qi.style.background = q > .6 ? 'var(--ok)' : q > .4 ? 'var(--warn)' : 'var(--bad)';
+      if(res.q > 0.45 && now - fingerSince > 5000){
+        estimates.push(res.bpm);
+        if(estimates.length > 15) $('bpm').textContent = Math.round(median(estimates.slice(-45)));
+      }
+      if(res.beat && res.q > 0.4){ beat(); beats.push(res.bt); }
+    }
+    if(p >= 1) finish();
+  }
+}
+
+function finish(){
+  const good = estimates.length;
+  if(good < 60){
+    stop('Sygnał był zbyt słaby. Spróbuj z lżejszym naciskiem palca, w cieplejszych dłoniach, i nie ruszaj się.');
+    $('bpm').textContent = '--'; setRing(0); return;
+  }
+  const result = Math.round(median(estimates.slice(Math.floor(good*0.25))));
+  $('bpm').textContent = result; setRing(1);
+  const prev = loadHist()[0];
+  interpret(result, regularity(), prev);
+  saveHist(result);
+  stop('Gotowe: <b>' + result + ' BPM</b> (' + CTX_SHORT[cfg.ctx] + ').');
+}
+
+// ---------- signal processing ----------
+function analyze(now){
+  const s = samples.filter(p => p.t >= now - WIN_MS);
+  if(s.length < 45) return null;
+  const n = Math.floor((s[s.length-1].t - s[0].t) / 1000 * FS);
+  if(n < 90) return null;
+  const x = new Float64Array(n); const t0 = s[0].t; let j = 0;
+  for(let i=0;i<n;i++){
+    const t = t0 + i*1000/FS;
+    while(j < s.length-2 && s[j+1].t < t) j++;
+    const a = s[j], c = s[j+1], f = c.t === a.t ? 0 : Math.max(0, Math.min(1, (t-a.t)/(c.t-a.t)));
+    x[i] = -(a.r + (c.r - a.r)*f);          // inverted: more blood -> darker
+  }
+  // high-pass: subtract centred moving average (~1.2 s), low-pass: 4-tap smoothing
+  const hw = Math.round(FS*0.6), hp = new Float64Array(n);
+  for(let i=0;i<n;i++){
+    let sum=0,c=0; for(let k=Math.max(0,i-hw);k<=Math.min(n-1,i+hw);k++){ sum+=x[k]; c++; }
+    hp[i] = x[i] - sum/c;
+  }
+  const y = new Float64Array(n);
+  for(let i=0;i<n;i++){ let sum=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+1);k++){ sum+=hp[k]; c++; } y[i]=sum/c; }
+  // trim edges affected by filters
+  const e = hw, yy = y.slice(e, n-3);
+  const m = yy.length; if(m < 60) return null;
+  let mean=0; for(const v of yy) mean+=v; mean/=m;
+  let sd=0; for(let i=0;i<m;i++){ yy[i]-=mean; sd+=yy[i]*yy[i]; } sd=Math.sqrt(sd/m);
+  if(sd < 1e-3) return { y:yy, q:0, bpm:0, beat:false };
+
+  // autocorrelation over 40–200 BPM
+  const minLag = Math.floor(FS*60/200), maxLag = Math.min(Math.ceil(FS*60/40), m-20);
+  const ac = [];
+  for(let L=minLag-1; L<=maxLag+1; L++){
+    let s0=0, s1=0, s2=0;
+    for(let i=0;i+L<m;i++){ s0+=yy[i]*yy[i+L]; s1+=yy[i]*yy[i]; s2+=yy[i+L]*yy[i+L]; }
+    ac.push({ L, v: s0/Math.sqrt(s1*s2 || 1) });
+  }
+  let gmax = -1; for(let i=1;i<ac.length-1;i++) if(ac[i].v>gmax) gmax=ac[i].v;
+  let best = null;
+  for(let i=1;i<ac.length-1;i++){
+    if(ac[i].v >= ac[i-1].v && ac[i].v >= ac[i+1].v && ac[i].v >= 0.85*gmax){ best = i; break; }
+  }
+  if(best === null) return { y:yy, q:0, bpm:0, beat:false };
+  const a=ac[best-1].v, b=ac[best].v, c=ac[best+1].v, den=(a-2*b+c);
+  const lag = ac[best].L + (den ? 0.5*(a-c)/den : 0);
+  const bpm = 60*FS/lag;
+
+  // beat detection near the end of the window
+  let beatNow = false, beatT = 0;
+  const look = Math.round(FS*0.35);
+  for(let i=m-look;i<m-1;i++){
+    if(yy[i] > 0.6*sd && yy[i] >= yy[i-1] && yy[i] > yy[i+1]){
+      const bt = t0 + (i+e)*1000/FS;
+      if(bt - lastBeat > 60000/200 * 1.2 && now - bt < 400){ lastBeat = bt; beatNow = true; beatT = bt; }
+    }
+  }
+  return { y:yy, q:b, bpm, beat:beatNow, bt:beatT };
+}
+
+// ---------- output ----------
+function beat(){
+  heart.classList.add('beat'); setTimeout(()=>heart.classList.remove('beat'), 140);
+  if(sound){
+    try{
+      actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = 880; g.gain.setValueAtTime(0.15, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.08);
+      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.09);
+    }catch(e){}
+  }
+}
+
+function drawWave(y){
+  const dpr = window.devicePixelRatio || 1, W = wave.clientWidth, H = wave.clientHeight;
+  if(wave.width !== W*dpr){ wave.width = W*dpr; wave.height = H*dpr; }
+  wctx.setTransform(dpr,0,0,dpr,0,0); wctx.clearRect(0,0,W,H);
+  wctx.strokeStyle = '#e6eef7'; wctx.lineWidth = 1;
+  wctx.beginPath(); wctx.moveTo(0,H/2); wctx.lineTo(W,H/2); wctx.stroke();
+  if(!y || y.length < 2) return;
+  const show = Math.min(y.length, FS*5), seg = y.slice(y.length-show);
+  let mx = 1e-6; for(const v of seg) mx = Math.max(mx, Math.abs(v));
+  wctx.strokeStyle = '#3a86d4'; wctx.lineWidth = 2.2; wctx.lineJoin = 'round';
+  wctx.beginPath();
+  for(let i=0;i<seg.length;i++){
+    const px = i/(show-1)*W, py = H/2 - seg[i]/mx*(H*0.42);
+    i ? wctx.lineTo(px,py) : wctx.moveTo(px,py);
+  }
+  wctx.stroke();
+}
+
+// ---------- history ----------
+const KEY = 'puls-history';
+function loadHist(){ try{ return JSON.parse(localStorage.getItem(KEY)) || []; }catch(e){ return []; } }
+function saveHist(bpm){
+  const h = loadHist(); h.unshift({ bpm, t: Date.now(), ctx: cfg.ctx, age: cfg.ageN });
+  try{ localStorage.setItem(KEY, JSON.stringify(h.slice(0,30))); }catch(e){}
+  renderHist();
+}
+function renderHist(){
+  const h = loadHist(), ul = $('hist');
+  ul.innerHTML = h.length ? '' : '<li><span>Brak pomiarów</span></li>';
+  for(const it of h.slice(0,10)){
+    const li = document.createElement('li');
+    const d = new Date(it.t);
+    li.innerHTML = '<b>' + it.bpm + ' <small style="font-weight:400;color:var(--mut)">BPM</small></b><span>' +
+      (it.ctx ? CTX_SHORT[it.ctx] + ' · ' : '') + d.toLocaleDateString('pl-PL') + ', ' + d.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}) + '</span>';
+    ul.appendChild(li);
+  }
+}
+
+// ---------- UI ----------
+$('go').onclick = () => running ? stop('Zatrzymano.') : start();
+$('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '🔊' : '🔇'; $('snd').classList.toggle('on', sound);
+  if(sound){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){} } };
+$('torch').onclick = async () => {
+  if(!track){ status('Najpierw naciśnij Start.'); return; }
+  const ok = await setTorch(!torchOn);
+  if(!ok) status('Ten telefon lub przeglądarka nie pozwala stronie sterować latarką.');
+  $('torch').classList.toggle('on', torchOn);
+};
+$('clr').onclick = () => { try{ localStorage.removeItem(KEY); }catch(e){} renderHist(); };
+document.addEventListener('visibilitychange', () => { if(document.hidden && running) stop('Przerwano – aplikacja przeszła w tło.'); });
+if(!navigator.mediaDevices?.getUserMedia) status('Ta przeglądarka nie daje dostępu do aparatu.');
+chips($('ctxs'), CTX, 'ctx');
+function setAge(v){ v = Math.round(+v); if(!(v >= 1)) v = 1; if(v > 110) v = 110; cfg.ageN = v; saveCfg(); paintCfg(); }
+$('age').onchange = () => { if(running){ paintCfg(); return; } setAge($('age').value); };
+$('ageMinus').onclick = () => { if(!running) setAge(cfg.ageN - 1); };
+$('agePlus').onclick = () => { if(!running) setAge(cfg.ageN + 1); };
+$('meds').onchange = () => { cfg.meds = $('meds').checked; saveCfg(); };
+$('fit').onchange = () => { cfg.fit = $('fit').checked; saveCfg(); };
+paintCfg();
+renderHist(); drawWave([]);
+})();
+</script>
+</body>
+</html>
