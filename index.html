@@ -124,7 +124,7 @@
 </head>
 <body>
 <main>
-  <div class="ver">Cardio Shock v1.7 · 13.12.2026, 18:50</div>
+  <div class="ver" id="ver">Cardio Shock v1.9 · 13.12.2026, 19:15</div>
   <header>
     <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
     <div class="hbtn">
@@ -203,7 +203,7 @@ const wave = $('wave'), wctx = wave.getContext('2d');
 const sc = document.createElement('canvas'); sc.width = 32; sc.height = 24;
 const sctx = sc.getContext('2d', { willReadFrequently: true });
 
-const FS = 30, WIN_MS = 8000, SETTLE_MS = 3000, MEASURE_MS = 20000, RING = 741.4;
+const FS = 30, WIN_MS = 10000, SETTLE_MS = 3000, MEASURE_MS = 20000, RING = 741.4;
 let stream = null, track = null, running = false, phase = 'idle';
 let samples = [], estimates = [], fingerSince = 0, measureStart = 0;
 let lastBeat = 0, torchOk = false, torchOn = false, sound = false, actx = null, wakeLock = null;
@@ -496,7 +496,7 @@ function step(now, r, g, b){
     drawWave([]); return;
   }
   if(!covered){
-    phase = 'wait'; waitSince = 0; estimates = []; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
+    phase = 'wait'; waitSince = 0; estimates = []; specAcc = null; specN = 0; specHist = []; extra = 0; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
     status('Palec się zsunął. Zakryj <b>aparat' + (torchOk ? ' i latarkę' : '') + '</b> jeszcze raz.');
     return;
   }
@@ -508,20 +508,23 @@ function step(now, r, g, b){
   const res = chan === 'r' ? rr : rg;
   if(res) drawWave(res.y);
   if(phase === 'settle'){
-    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
+    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; specAcc = null; specN = 0; lastSpec = 0; specHist = []; extra = 0; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
     return;
   }
   if(phase === 'measure'){
-    const p = (now - measureStart) / MEASURE_MS;
+    const p = (now - measureStart) / (MEASURE_MS + extra);
     setRing(p);
     if(res){
-      const q = Math.max(0, Math.min(1, res.q));
+      // once a second, add this window's spectrum to the running average (weak signals add up over time)
+      if(now - lastSpec > 1000 && now - fingerSince > 4000){ lastSpec = now; addSpec(res.y); }
+      const sp = specEst();
+      const sq = sp ? Math.max(0, Math.min(1, (sp.snr - 2.5)/6)) : 0;
+      const q = Math.max(0, Math.min(1, Math.max(res.q, sq)));
       const qi = $('q'); qi.style.width = (q*100)+'%';
-      qi.style.background = q > .6 ? 'var(--ok)' : q > .4 ? 'var(--warn)' : 'var(--bad)';
-      if(res.q > 0.4 && now - fingerSince > 5000){
-        estimates.push(res.bpm);
-        if(estimates.length > 15) $('bpm').textContent = Math.round(median(estimates.slice(-45)));
-      }
+      qi.style.background = q > .55 ? 'var(--ok)' : q > .3 ? 'var(--warn)' : 'var(--bad)';
+      if(res.q > 0.4 && now - fingerSince > 5000) estimates.push(res.bpm);
+      if(estimates.length > 15) $('bpm').textContent = Math.round(median(estimates.slice(-45)));
+      else if(sp && sp.snr > 4 && specN >= 4) $('bpm').textContent = Math.round(sp.bpm);
       const minGap = res.bpm > 0 ? Math.max(300, 0.65*60000/res.bpm) : 330;   // skip the dicrotic (second) bump of each pulse
       if(res.bt && res.bt - lastBeat > minGap && res.q > 0.35){ lastBeat = res.bt; beat(); beats.push(res.bt); }
     }
@@ -530,12 +533,16 @@ function step(now, r, g, b){
 }
 
 function finish(){
-  const good = estimates.length;
-  if(good < 60){
-    stop('Sygnał był zbyt słaby. Spróbuj z lżejszym naciskiem palca, w cieplejszych dłoniach, i nie ruszaj się.');
+  const good = estimates.length, sp = specEst();
+  let result;
+  if(good >= 60) result = Math.round(median(estimates.slice(Math.floor(good*0.25))));
+  else if(sp && specN >= 8 && (sp.snr >= 4.5 || (sp.snr >= 3 && stableSpec(sp.bpm)))) result = Math.round(sp.bpm);   // weak but consistent: averaged spectrum
+  else if(extra === 0){
+    extra = 15000; status('Słaby sygnał, mierzę dłużej… <b>trzymaj palec nieruchomo</b>.'); return;
+  } else {
+    stop('Sygnał był zbyt słaby. Przyłóż palec lżej, ustaw jaśniejsze światło za palcem, rozgrzej dłonie i nie ruszaj się.');
     $('bpm').textContent = '--'; setRing(0); return;
   }
-  const result = Math.round(median(estimates.slice(Math.floor(good*0.25))));
   $('bpm').textContent = result; setRing(1);
   const prev = loadHist()[0];
   interpret(result, regularity(), prev);
@@ -544,6 +551,62 @@ function finish(){
 }
 
 // ---------- signal processing ----------
+// RBJ biquads, applied forward and backward (no phase shift)
+function biquad(type, f0, Q){
+  const w = 2*Math.PI*f0/FS, cs = Math.cos(w), al = Math.sin(w)/(2*Q), a0 = 1+al;
+  const b = type === 'lp' ? [(1-cs)/2, 1-cs, (1-cs)/2] : [(1+cs)/2, -(1+cs), (1+cs)/2];
+  return [b[0]/a0, b[1]/a0, b[2]/a0, -2*cs/a0, (1-al)/a0];
+}
+function runBq(c, x){
+  const y = new Float64Array(x.length); let x1=0,x2=0,y1=0,y2=0;
+  for(let i=0;i<x.length;i++){ const v = c[0]*x[i]+c[1]*x1+c[2]*x2-c[3]*y1-c[4]*y2; x2=x1; x1=x[i]; y2=y1; y1=v; y[i]=v; }
+  return y;
+}
+function filtfilt(c, x){ const f = runBq(c, x).reverse(); return runBq(c, f).reverse(); }
+const BQ_HP = biquad('hp', 0.7, 0.707), BQ_LP = biquad('lp', 3.5, 0.707);
+
+// averaged power spectrum (Welch-style) over the whole measurement
+const NF = 2048;
+let specAcc = null, specN = 0, lastSpec = 0, specHist = [], extra = 0;
+function powerSpec(sig){
+  const re = new Float64Array(NF), im = new Float64Array(NF), L = Math.min(sig.length, NF);
+  for(let i=0;i<L;i++) re[i] = sig[i]*(0.5 - 0.5*Math.cos(2*Math.PI*i/(L-1)));
+  for(let i=1,j=0;i<NF;i++){ let bit = NF>>1; for(; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if(i < j){ let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for(let len=2; len<=NF; len<<=1){
+    const a = -2*Math.PI/len, wr = Math.cos(a), wi = Math.sin(a), h = len>>1;
+    for(let i=0;i<NF;i+=len){ let cr=1, ci=0;
+      for(let k=0;k<h;k++){
+        const p = i+k, q = p+h, vr = re[q]*cr - im[q]*ci, vi = re[q]*ci + im[q]*cr;
+        re[q] = re[p]-vr; im[q] = im[p]-vi; re[p] += vr; im[p] += vi;
+        const t = cr*wr - ci*wi; ci = cr*wi + ci*wr; cr = t;
+      } } }
+  const P = new Float64Array(NF/2); for(let i=0;i<NF/2;i++) P[i] = re[i]*re[i] + im[i]*im[i];
+  return P;
+}
+const DF = FS/NF, B_LO = Math.ceil(0.7/DF), B_HI = Math.floor(3.5/DF);
+function addSpec(y){
+  if(!y || y.length < 120) return;
+  const P = powerSpec(y); let tot = 0;
+  for(let i=B_LO;i<=B_HI;i++) tot += P[i];
+  if(!(tot > 0)) return;
+  if(!specAcc) specAcc = new Float64Array(NF/2);
+  for(let i=B_LO;i<=B_HI;i++) specAcc[i] += P[i]/tot;   // normalised, so one jerky window can't dominate
+  specN++;
+  const e = specEst(); if(e) specHist.push(e.bpm);
+}
+// the averaged-spectrum estimate must have settled: last 6 readings within ±3 BPM of the final one
+function stableSpec(bpm){
+  const h = specHist.slice(-6);
+  return h.length >= 6 && h.every(v => Math.abs(v - bpm) <= 3);
+}
+function specEst(){
+  if(!specAcc || specN < 3) return null;
+  let bi = B_LO; for(let i=B_LO;i<=B_HI;i++) if(specAcc[i] > specAcc[bi]) bi = i;
+  const band = Array.from(specAcc.slice(B_LO, B_HI+1)).sort((a,b) => a-b), med = band[band.length>>1] || 1e-12;
+  const a = specAcc[bi-1], b = specAcc[bi], c = specAcc[bi+1], d = (a-2*b+c) ? 0.5*(a-c)/(a-2*b+c) : 0;
+  return { bpm: (bi+d)*DF*60, snr: b/med };
+}
 function analyze(now, ch){
   const s = samples.filter(p => p.t >= now - WIN_MS);
   if(s.length < 45) return null;
@@ -556,16 +619,11 @@ function analyze(now, ch){
     const a = s[j], c = s[j+1], f = c.t === a.t ? 0 : Math.max(0, Math.min(1, (t-a.t)/(c.t-a.t)));
     x[i] = -(a[ch] + (c[ch] - a[ch])*f);    // inverted: more blood -> darker
   }
-  // high-pass: subtract centred moving average (~1.2 s), low-pass: 4-tap smoothing
-  const hw = Math.round(FS*0.6), hp = new Float64Array(n);
-  for(let i=0;i<n;i++){
-    let sum=0,c=0; for(let k=Math.max(0,i-hw);k<=Math.min(n-1,i+hw);k++){ sum+=x[k]; c++; }
-    hp[i] = x[i] - sum/c;
-  }
-  const y = new Float64Array(n);
-  for(let i=0;i<n;i++){ let sum=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+1);k++){ sum+=hp[k]; c++; } y[i]=sum/c; }
-  // trim edges affected by filters
-  const e = hw, yy = y.slice(e, n-3);
+  // remove linear trend, then zero-phase band-pass 0.7–3.5 Hz (≈40–210 BPM): only heart-rate frequencies survive
+  let sx=0, sxy=0; const xm=(n-1)/2; for(let i=0;i<n;i++){ sx+=x[i]; sxy+=(i-xm)*x[i]; }
+  const mu=sx/n, k1=sxy/(n*(n*n-1)/12); for(let i=0;i<n;i++) x[i]-=mu+k1*(i-xm);
+  const y = filtfilt(BQ_LP, filtfilt(BQ_HP, x));
+  const e = Math.round(FS*0.8), yy = y.slice(e, n-e);   // drop filter edge effects
   const m = yy.length; if(m < 60) return null;
   let mean=0; for(const v of yy) mean+=v; mean/=m;
   let sd=0; for(let i=0;i<m;i++){ yy[i]-=mean; sd+=yy[i]*yy[i]; } sd=Math.sqrt(sd/m);
@@ -718,6 +776,23 @@ window.addEventListener('unhandledrejection', e => status('Błąd aparatu: ' + (
 $('fit').onchange = () => { cfg.fit = $('fit').checked; saveCfg(); paintCfg(); };
 paintCfg();
 renderHist(); drawWave([]);
+// update check: GitHub Pages and the browser cache pages for a while, so fetch a fresh copy and reload if it's newer
+(async () => {
+  try{
+    const VER = (/v([\d.]+)/.exec($('ver').textContent) || [])[1] || '0';
+    if(new URLSearchParams(location.search).get('v')) { /* already reloaded once for an update: never loop */ }
+    const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' });
+    const m = /Cardio Shock v([\d.]+)/.exec(await r.text());
+    if(m && m[1] !== VER){
+      const a = m[1].split('.').map(Number), b = VER.split('.').map(Number);
+      const newer = a[0] > b[0] || (a[0] === b[0] && (a[1]||0) > (b[1]||0));
+      if(newer){
+        $('ver').innerHTML = 'Jest nowa wersja v' + m[1] + '. <a href="' + location.pathname + '?v=' + m[1] + '">Dotknij, żeby odświeżyć</a>';
+        if(!running && new URLSearchParams(location.search).get('v') !== m[1]) location.replace(location.pathname + '?v=' + m[1]);
+      }
+    }
+  }catch(e){}
+})();
 })();
 </script>
 </body>
