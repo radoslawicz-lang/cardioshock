@@ -119,12 +119,16 @@
   .clr{width:100%;margin-top:10px;background:var(--card);color:var(--mut);font-size:14px;padding:12px}
   .howto{padding-left:20px;margin:0;line-height:1.5;font-size:14px}.howto li{margin-bottom:6px}
   .ver{font-size:11px;color:var(--mut);text-align:center;margin-bottom:4px;font-variant-numeric:tabular-nums}
+  .sum.need{background:#fff4e0;color:#9a6110;outline:2px solid #eea53c}.sum.need span{color:#9a6110}
+  .setnote{display:none;background:#fff4e0;color:#7a4e0e;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45;margin-bottom:10px}
+  .save{width:100%;margin-top:14px;background:linear-gradient(135deg,#4a9be6,#2f74c0);color:#fff;font-size:16px;padding:13px}
+  .agebox.err{outline:2px solid var(--bad)}
   .small{font-size:12px;color:var(--mut);line-height:1.5}
 </style>
 </head>
 <body>
 <main>
-  <div class="ver" id="ver">Cardio Shock v1.9 · 13.12.2026, 19:15</div>
+  <div class="ver" id="ver">Cardio Shock v2.1 · 13.12.2026, 19:40</div>
   <header>
     <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
     <div class="hbtn">
@@ -163,17 +167,18 @@
 </main>
 
 <div class="sheet" id="sh-set"><div class="sin"><div class="shd"><h2>Ustawienia pomiaru</h2><button class="x">✕</button></div>
+  <div class="setnote" id="setnote">Przed pierwszym pomiarem uzupełnij wiek i zaznacz, co robiłeś przed pomiarem. Od tego zależy ocena wyniku.</div>
   <div class="setup" id="setup">
     <div class="agerow">
       <label for="age" class="lbl">Twój wiek</label>
-      <div class="agebox"><button type="button" class="step" id="ageMinus" aria-label="mniej">−</button><input id="age" type="number" inputmode="numeric" min="1" max="110" value="35"><button type="button" class="step" id="agePlus" aria-label="więcej">+</button></div>
+      <div class="agebox"><button type="button" class="step" id="ageMinus" aria-label="mniej">−</button><input id="age" type="number" inputmode="numeric" min="1" max="110" placeholder="?"><button type="button" class="step" id="agePlus" aria-label="więcej">+</button></div>
     </div>
     <div class="lbl">Co robiłeś przed pomiarem?</div>
     <div class="chips" id="ctxs"></div>
     <label class="check"><input type="checkbox" id="fit"> Regularnie trenuję wytrzymałościowo</label>
     <label class="check"><input type="checkbox" id="meds"> Biorę leki na serce lub ciśnienie</label>
+    <button type="button" class="save" id="saveSet">Zapisz</button>
     <button type="button" class="clr" id="redetect">Wykryj główny aparat ponownie</button>
-    <label class="check"><input type="checkbox" id="notorch"> Mierz bez latarki (światło lampy za palcem)</label>
   </div>
 </div></div>
 
@@ -186,12 +191,12 @@
 <div class="sheet" id="sh-info"><div class="sin"><div class="shd"><h2>Jak mierzyć</h2><button class="x">✕</button></div>
   <ol class="howto">
     <li>Usiądź i odpocznij chwilę.</li>
-    <li><b>Który aparat?</b> Przy pierwszym pomiarze aplikacja sama sprawdza wszystkie obiektywy i wybiera główny (oznaczony „główny” na liście). Przyłóż palec do <b>największego obiektywu</b>. Gdy lampka nie robi się zielona, naciśnij ⟳ albo wybierz inny aparat z listy.</li>
-    <li><b>Bez latarki:</b> połóż opuszek lekko na obiektywie, a telefon skieruj tak, żeby za palcem świeciła lampka albo jasne okno.</li>
+    <li><b>Który aparat?</b> Aplikacja sama wybiera główny obiektyw. Przyłóż palec do <b>największego obiektywu</b>. Jeśli lampka nie zmieni się na zieloną, aplikacja po kilku sekundach sama sprawdzi kolejny obiektyw.</li>
+    <li>Połóż opuszek <b>lekko</b> na obiektywie i całkowicie go zakryj.</li>
     <li>Nie dociskaj mocno. Ciepłe dłonie dają lepszy sygnał.</li>
     <li>Nie ruszaj się przez około 25 s.</li>
   </ol>
-  <p class="small">Lampka: 🟢 palec na aparacie, 🟡 za ciemno lub prześwietlone, 🔴 nie widzę palca. Małe liczby pod spodem to jasność (R powinno wynosić ok. 100–230).</p>
+  <p class="small">Lampka: 🟢 palec na aparacie, 🟡 obraz za ciemny lub prześwietlony, 🔴 nie widzę palca.</p>
   <p class="small">To ciekawostka, a nie wyrób medyczny. Wynik jest orientacyjny i nie nadaje się do diagnozy.</p>
 </div></div>
 
@@ -203,9 +208,10 @@ const wave = $('wave'), wctx = wave.getContext('2d');
 const sc = document.createElement('canvas'); sc.width = 32; sc.height = 24;
 const sctx = sc.getContext('2d', { willReadFrequently: true });
 
-const FS = 30, WIN_MS = 10000, SETTLE_MS = 3000, MEASURE_MS = 20000, RING = 741.4;
+const FS = 30, WIN_MS = 10000, SETTLE_MS = 3000, MEASURE_MS = 30000, RING = 741.4;
 let stream = null, track = null, running = false, phase = 'idle';
 let samples = [], estimates = [], fingerSince = 0, measureStart = 0;
+let rec = [];
 let lastBeat = 0, torchOk = false, torchOn = false, sound = false, actx = null, wakeLock = null;
 let lastY = [], beats = [];
 
@@ -222,17 +228,19 @@ const hrMax = age => Math.round(208 - 0.7*age);
 const ZONES = [ [57,'bardzo lekki wysiłek'], [64,'lekki wysiłek'], [77,'umiarkowany wysiłek'], [96,'intensywny wysiłek'], [999,'blisko maksimum'] ];
 const CTX = { rest:'Spoczynek (5 min)', wake:'Po przebudzeniu', ex:'Po wysiłku', caf:'Po kawie / w stresie' };
 const CTX_SHORT = { rest:'spoczynek', wake:'po przebudzeniu', ex:'po wysiłku', caf:'kawa / stres' };
-let cfg = { ageN:35, ctx:'rest', fit:false, meds:false, camId:'', mainCam:'', camInfo:[], noTorch:true };
+let cfg = { ageN:null, ctx:'rest', fit:false, meds:false, camId:'', mainCam:'', camInfo:[], setupDone:false };
 try{ Object.assign(cfg, JSON.parse(localStorage.getItem('puls-cfg')) || {}); }catch(e){}
-if(!(cfg.ageN >= 1 && cfg.ageN <= 110)) cfg.ageN = 35;
+if(!(cfg.ageN >= 1 && cfg.ageN <= 110)) cfg.ageN = null;
+const ready = () => cfg.setupDone && cfg.ageN >= 1;
 function saveCfg(){ try{ localStorage.setItem('puls-cfg', JSON.stringify(cfg)); }catch(e){} }
 function paintCfg(){
-  $('age').value = cfg.ageN;
+  $('age').value = cfg.ageN || '';
   document.querySelectorAll('#ctxs .chip').forEach(b => b.classList.toggle('on', b.dataset.k === cfg.ctx));
-  $('fit').checked = cfg.fit; $('meds').checked = cfg.meds; $('notorch').checked = cfg.noTorch;
-  $('sum').innerHTML = `${cfg.ageN} lat · ${CTX_SHORT[cfg.ctx]}${cfg.noTorch ? ' · bez latarki' : ''}${cfg.fit ? ' · trening' : ''}${cfg.meds ? ' · leki' : ''}<span>zmień ›</span>`;
-  $('fit').parentElement.style.display = cfg.ageN >= 13 ? 'flex' : 'none';
-  $('meds').parentElement.style.display = cfg.ageN >= 18 ? 'flex' : 'none';
+  $('fit').checked = cfg.fit; $('meds').checked = cfg.meds;
+  $('sum').classList.toggle('need', !ready());
+  $('sum').innerHTML = !ready() ? 'Przed pierwszym pomiarem uzupełnij<span>›</span>' : `${cfg.ageN} lat · ${CTX_SHORT[cfg.ctx]}${cfg.fit ? ' · trening' : ''}${cfg.meds ? ' · leki' : ''}<span>zmień ›</span>`;
+  $('fit').parentElement.style.display = (cfg.ageN || 35) >= 13 ? 'flex' : 'none';
+  $('meds').parentElement.style.display = (cfg.ageN || 35) >= 18 ? 'flex' : 'none';
 }
 function chips(el, map, key){
   el.innerHTML = Object.entries(map).map(([k,v]) => `<button class="chip" data-k="${k}">${typeof v === 'string' ? v : v.n}</button>`).join('');
@@ -283,8 +291,8 @@ function interpret(bpm, reg, prev){
     txt.push(`Typowy zakres spoczynkowy to ${lo}–${hi} BPM. U osób wytrenowanych niższe tętno bywa normalne${adult && !cfg.fit ? ' (zaznacz wtedy opcję treningu)' : ''}. Sprawdź, czy palec nie był za mocno dociśnięty, i powtórz pomiar. Jeśli niskie tętno idzie w parze z zawrotami głowy, osłabieniem albo omdleniami, skontaktuj się z lekarzem.`);
   }
   const R = {
-    few: 'Rytm: za mało czystych uderzeń, żeby ocenić regularność.',
-    noisy: 'Rytm: sygnał był zbyt zaszumiony, żeby ocenić regularność. Spróbuj trzymać palec nieruchomiej.',
+    few: 'Rytm: sygnał był za słaby, żeby ocenić regularność. To nie oznacza problemu z sercem, po prostu powtórz pomiar.',
+    noisy: 'Rytm: sygnał był zbyt zaszumiony, żeby ocenić regularność. To nie oznacza problemu z sercem. Spróbuj trzymać palec nieruchomiej.',
     regular: 'Rytm: odstępy między uderzeniami były równe.',
     irregular: 'Rytm: <b>odstępy między uderzeniami były nierówne.</b> Najczęściej to efekt poruszenia palcem, więc powtórz pomiar w bezruchu. Jeśli nierówny rytm wychodzi w kolejnych pomiarach albo czujesz kołatanie serca, pokaż to lekarzowi. Ta aplikacja nie potrafi rozpoznać arytmii, tylko ją zasygnalizować.'
   };
@@ -416,7 +424,7 @@ async function start(){
   try{ await video.play(); }catch(e){}
   await fillCams();
   chan = 'r'; expoT = 0;
-  torchOk = cfg.noTorch ? false : await setTorch(true);
+  torchOk = false;
   try{ wakeLock = await navigator.wakeLock?.request('screen'); }catch(e){}
   running = true; samples = []; estimates = []; beats = []; phase = 'wait'; waitSince = 0; forced = false; expoN = 0; lastFrame = performance.now();
   $('force').style.display = 'none';
@@ -425,7 +433,7 @@ async function start(){
   $('go').textContent = 'Stop'; $('go').classList.add('stop');
   $('bpm').textContent = '--'; setRing(0);
   if(tryCam){ const bc = cfg.backCams || []; status('Szukam obiektywu z palcem (' + (bc.indexOf(tryCam)+1) + '/' + bc.length + ')… Trzymaj palec na <b>największym obiektywie</b>.'); } else
-  status(torchOk ? 'Zakryj palcem <b>aparat i latarkę</b>.' : cfg.noTorch ? 'Zakryj palcem <b>obiektyw</b> i skieruj telefon tak, żeby <b>lampa lub okno świeciły przez palec</b>.' : 'Latarka się nie włączyła. Zakryj palcem obiektyw i ustaw <b>jasne światło za palcem</b>.');
+  status('Zakryj palcem <b>największy obiektyw</b>.');
   frameLoop();
 }
 
@@ -463,6 +471,7 @@ function frameLoop(gen){
     lastFrame = performance.now();
     const t = performance.now();
     samples.push({ t, r, g, b });
+    if(phase === 'measure') rec.push({ t, r, g });
     while(samples.length && samples[0].t < t - WIN_MS - 1000) samples.shift();
     step(t, r, g, b);
   }
@@ -496,8 +505,8 @@ function step(now, r, g, b){
     drawWave([]); return;
   }
   if(!covered){
-    phase = 'wait'; waitSince = 0; estimates = []; specAcc = null; specN = 0; specHist = []; extra = 0; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
-    status('Palec się zsunął. Zakryj <b>aparat' + (torchOk ? ' i latarkę' : '') + '</b> jeszcze raz.');
+    phase = 'wait'; waitSince = 0; estimates = []; specAcc = null; specN = 0; specHist = []; extra = 0; rec = []; setRing(0); $('bpm').textContent = '--'; $('q').style.width = '0';
+    status('Palec się zsunął. Zakryj <b>obiektyw</b> jeszcze raz.');
     return;
   }
   const rr = analyze(now, 'r'), rg = analyze(now, 'g');
@@ -508,7 +517,7 @@ function step(now, r, g, b){
   const res = chan === 'r' ? rr : rg;
   if(res) drawWave(res.y);
   if(phase === 'settle'){
-    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; specAcc = null; specN = 0; lastSpec = 0; specHist = []; extra = 0; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
+    if(now - fingerSince > SETTLE_MS){ phase = 'measure'; measureStart = now; estimates = []; beats = []; rec = []; specAcc = null; specN = 0; lastSpec = 0; specHist = []; extra = 0; status('Mierzę… <b>trzymaj palec nieruchomo</b>.'); }
     return;
   }
   if(phase === 'measure'){
@@ -523,8 +532,10 @@ function step(now, r, g, b){
       const qi = $('q'); qi.style.width = (q*100)+'%';
       qi.style.background = q > .55 ? 'var(--ok)' : q > .3 ? 'var(--warn)' : 'var(--bad)';
       if(res.q > 0.4 && now - fingerSince > 5000) estimates.push(res.bpm);
-      if(estimates.length > 15) $('bpm').textContent = Math.round(median(estimates.slice(-45)));
-      else if(sp && sp.snr > 4 && specN >= 4) $('bpm').textContent = Math.round(sp.bpm);
+      // live value only when two independent methods agree, so no wrong number flashes up
+      const ac = estimates.length > 15 ? median(estimates.slice(-45)) : NaN;
+      if(sp && specN >= 4 && Math.abs(ac - sp.bpm) <= 6) $('bpm').textContent = Math.round(ac);
+      else if(sp && sp.snr > 3 && specN >= 15 && stableSpec(sp.bpm)) $('bpm').textContent = Math.round(sp.bpm);
       const minGap = res.bpm > 0 ? Math.max(300, 0.65*60000/res.bpm) : 330;   // skip the dicrotic (second) bump of each pulse
       if(res.bt && res.bt - lastBeat > minGap && res.q > 0.35){ lastBeat = res.bt; beat(); beats.push(res.bt); }
     }
@@ -540,12 +551,16 @@ function finish(){
   else if(extra === 0){
     extra = 15000; status('Słaby sygnał, mierzę dłużej… <b>trzymaj palec nieruchomo</b>.'); return;
   } else {
-    stop('Sygnał był zbyt słaby. Przyłóż palec lżej, ustaw jaśniejsze światło za palcem, rozgrzej dłonie i nie ruszaj się.');
+    stop('Sygnał był zbyt słaby. Przyłóż palec lżej, rozgrzej dłonie i nie ruszaj się.');
     $('bpm').textContent = '--'; setRing(0); return;
   }
   $('bpm').textContent = result; setRing(1);
+  const rb = beatsFromRecord(result); if(rb.length >= beats.length*0.7 || rb.length >= 10) beats = rb;
   const prev = loadHist()[0];
-  interpret(result, regularity(), prev);
+  let reg = regularity();
+  const weakSig = good < 60 || !sp || sp.snr < 6;
+  if(weakSig && reg.kind === 'irregular') reg = { kind:'noisy' };   // timing of weak pulses is too jittery to judge rhythm
+  interpret(result, reg, prev);
   saveHist(result);
   stop('Gotowe: <b>' + result + ' BPM</b> (' + CTX_SHORT[cfg.ctx] + ').');
 }
@@ -596,6 +611,30 @@ function addSpec(y){
   const e = specEst(); if(e) specHist.push(e.bpm);
 }
 // the averaged-spectrum estimate must have settled: last 6 readings within ±3 BPM of the final one
+// beats for the rhythm check: band-pass the WHOLE measurement and take one peak per expected beat period
+function beatsFromRecord(bpm){
+  if(rec.length < FS*10 || !(bpm > 0)) return [];
+  const t0 = rec[0].t, n = Math.floor((rec[rec.length-1].t - t0)/1000*FS);
+  const x = new Float64Array(n); let j = 0;
+  for(let i=0;i<n;i++){
+    const t = t0 + i*1000/FS;
+    while(j < rec.length-2 && rec[j+1].t < t) j++;
+    const a = rec[j], c = rec[j+1], f = c.t === a.t ? 0 : Math.max(0, Math.min(1, (t-a.t)/(c.t-a.t)));
+    x[i] = -(a[chan] + (c[chan]-a[chan])*f);
+  }
+  let sx=0, sxy=0; const xm=(n-1)/2; for(let i=0;i<n;i++){ sx+=x[i]; sxy+=(i-xm)*x[i]; }
+  const mu=sx/n, k1=sxy/(n*(n*n-1)/12); for(let i=0;i<n;i++) x[i]-=mu+k1*(i-xm);
+  const y = filtfilt(BQ_LP, filtfilt(BQ_HP, x));
+  const e = Math.round(FS*0.8), per = 60/bpm*FS, w = Math.max(3, Math.round(per*0.4));
+  let sd = 0; for(let i=e;i<n-e;i++) sd += y[i]*y[i]; sd = Math.sqrt(sd/Math.max(1, n-2*e));
+  const out = [];
+  for(let i=Math.max(e,w); i<n-Math.max(e,w); i++){
+    if(y[i] <= 0.2*sd) continue;
+    let top = true; for(let k=i-w;k<=i+w;k++) if(y[k] > y[i]){ top = false; break; }
+    if(top){ const a=y[i-1], b=y[i], c=y[i+1], d=(a-2*b+c) ? 0.5*(a-c)/(a-2*b+c) : 0; out.push(t0 + (i+d)*1000/FS); }
+  }
+  return out;
+}
 function stableSpec(bpm){
   const h = specHist.slice(-6);
   return h.length >= 6 && h.every(v => Math.abs(v - bpm) <= 3);
@@ -685,16 +724,16 @@ function lamp(st){
   const T = {
     off: ['', 'Aparat wyłączony'],
     none: ['none', 'Nie widzę palca na tym aparacie'],
-    'weak-dark': ['weak', 'Palec wykryty, ale za ciemno: dodaj światła za palcem'],
-    'weak-bright': ['weak', 'Prześwietlone: przyłóż palec lżej albo odsuń od światła'],
+    'weak-dark': ['weak', 'Palec wykryty, ale obraz jest za ciemny'],
+    'weak-bright': ['weak', 'Obraz prześwietlony: przyłóż palec lżej'],
     ok: ['ok', 'Palec na właściwym aparacie ✓']
   }[st];
   $('lamp').className = 'lamp ' + T[0]; $('lamp').lastElementChild.textContent = T[1];
   document.querySelector('.cam').classList.toggle('ok', st === 'ok');
 }
 function diag(r, g){
-  $('diag').textContent = (phone ? phone + ' · ' : '') + (camLabel ? camLabel.slice(0,30) + ' · ' : '') + (torchOn ? 'latarka ✓' : 'bez latarki') +
-    ' · R ' + Math.round(r) + ' G ' + Math.round(g) + ' · kanał ' + chan.toUpperCase() + (r > 250 ? ' · prześwietlone' : '');
+  $('diag').textContent = (phone ? phone + ' · ' : '') + (camLabel ? camLabel.slice(0,30) + ' · ' : '') +
+    'R ' + Math.round(r) + ' G ' + Math.round(g) + ' · kanał ' + chan.toUpperCase() + (r > 250 ? ' · prześwietlone' : '');
 }
 
 // ---------- output ----------
@@ -750,19 +789,30 @@ function renderHist(){
 }
 
 // ---------- UI ----------
-$('go').onclick = () => { if(running) stop('Zatrzymano.'); else { camTries = 0; tryCam = ''; start(); } };
+$('go').onclick = () => {
+  if(running){ stop('Zatrzymano.'); return; }
+  if(!ready()){ $('setnote').style.display = 'block'; openSheet('sh-set'); return; }   // first run: data first
+  camTries = 0; tryCam = ''; start();
+};
+$('saveSet').onclick = () => {
+  const v = Math.round(+$('age').value);
+  if(!(v >= 1 && v <= 110)){ $('age').parentElement.classList.add('err'); $('age').focus(); return; }
+  $('age').parentElement.classList.remove('err');
+  cfg.ageN = v; cfg.setupDone = true; saveCfg(); paintCfg();
+  $('setnote').style.display = 'none'; $('sh-set').classList.remove('open');
+  status('Gotowe. Naciśnij <b>Start</b> i zakryj palcem obiektyw.');
+};
 $('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '🔊' : '🔇'; $('snd').classList.toggle('on', sound);
   if(sound){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){} } };
 $('clr').onclick = () => { try{ localStorage.removeItem(KEY); }catch(e){} renderHist(); };
 document.addEventListener('visibilitychange', () => { if(document.hidden && running) stop('Przerwano – aplikacja przeszła w tło.'); });
 if(!navigator.mediaDevices?.getUserMedia) status('Ta przeglądarka nie daje dostępu do aparatu.');
 chips($('ctxs'), CTX, 'ctx');
-function setAge(v){ v = Math.round(+v); if(!(v >= 1)) v = 1; if(v > 110) v = 110; cfg.ageN = v; saveCfg(); paintCfg(); }
+function setAge(v){ if(v === '' || v === null){ return; } v = Math.round(+v); if(!(v >= 1)) v = 1; $('age').parentElement.classList.remove('err'); if(v > 110) v = 110; cfg.ageN = v; saveCfg(); paintCfg(); }
 $('age').onchange = () => { if(running){ paintCfg(); return; } setAge($('age').value); };
-$('ageMinus').onclick = () => { if(!running) setAge(cfg.ageN - 1); };
-$('agePlus').onclick = () => { if(!running) setAge(cfg.ageN + 1); };
+$('ageMinus').onclick = () => { if(!running) setAge((cfg.ageN || 36) - 1); };
+$('agePlus').onclick = () => { if(!running) setAge((cfg.ageN || 34) + 1); };
 $('meds').onchange = () => { cfg.meds = $('meds').checked; saveCfg(); paintCfg(); };
-$('notorch').onchange = () => { cfg.noTorch = $('notorch').checked; saveCfg(); paintCfg(); if(running){ stop(); start(); } };
 function openSheet(id){ document.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open')); $(id).classList.add('open'); }
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]'); if(o){ if(o.id === 'sum' && running) return; openSheet(o.dataset.open); return; }
