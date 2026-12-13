@@ -123,12 +123,13 @@
   .setnote{display:none;background:#fff4e0;color:#7a4e0e;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45;margin-bottom:10px}
   .save{width:100%;margin-top:14px;background:linear-gradient(135deg,#4a9be6,#2f74c0);color:#fff;font-size:16px;padding:13px}
   .agebox.err{outline:2px solid var(--bad)}
+  .play{width:100%;margin-top:12px;background:linear-gradient(135deg,#f58a9a,#e0566d);color:#fff;font-size:16px;padding:12px;box-shadow:0 6px 16px rgba(224,86,109,.25)}
   .small{font-size:12px;color:var(--mut);line-height:1.5}
 </style>
 </head>
 <body>
 <main>
-  <div class="ver" id="ver">Cardio Shock v2.1 · 13.12.2026, 19:40</div>
+  <div class="ver" id="ver">Cardio Shock v2.2 · 13.12.2026, 19:50</div>
   <header>
     <h1><span class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb0f0"/><stop offset="1" stop-color="#2560b0"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#lg)"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><path d="M36 8 L17 36 H30 L26 56 L47 26 H34 Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Cardio<b>Shock</b></span></h1>
     <div class="hbtn">
@@ -299,10 +300,12 @@ function interpret(bpm, reg, prev){
   txt.push(R[reg.kind]);
   const el = $('result');
   el.innerHTML = `<span class="tag" style="background:${col}">${tag}</span>` + txt.map(t => `<p>${t}</p>`).join('') +
+    (beats.length > 6 ? `<button class="play" id="play">▶ Odtwórz rytm serca</button>` : '') +
     (beats.length > 6 ? `<div class="tl">Tachogram: odstępy między uderzeniami</div><canvas id="tacho"></canvas><div class="tc">Spokojna linia w zielonym pasie oznacza równy rytm. Poszarpane schodki to nierówne odstępy, najczęściej przez ruch palca. Szare kółka to uderzenia, których aplikacja nie była pewna.</div>` : '') +
     `<div class="sos">Ból w klatce piersiowej, duszność, omdlenie lub silne kołatanie serca? Nie mierz dalej, tylko dzwoń pod 112.</div>`;
   openSheet('sh-res');
   drawTacho();
+  const pb = $('play'); if(pb){ const bt = beats.slice(); pb.onclick = () => playRhythm(bt, pb); }
 }
 
 function drawTacho(){
@@ -737,17 +740,35 @@ function diag(r, g){
 }
 
 // ---------- output ----------
+// "lub-dub" heartbeat; pitched a bit higher than a real heart so small phone speakers can play it
+function getAudio(){ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state === 'suspended') actx.resume(); return actx; }
+function thump(ac, t, f, dur, vol){
+  const g = ac.createGain(); g.connect(ac.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  [[f, 1], [f*2.4, 0.35]].forEach(([fr, k]) => {
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(fr*1.5, t); o.frequency.exponentialRampToValueAtTime(fr, t + 0.05);
+    og.gain.value = k; o.connect(og).connect(g); o.start(t); o.stop(t + dur + 0.02);
+  });
+}
+function heartSound(t){
+  try{ const ac = getAudio(); t = t ?? ac.currentTime; thump(ac, t, 120, 0.13, 0.9); thump(ac, t + 0.14, 150, 0.10, 0.55); }catch(e){}
+}
 function beat(){
   heart.classList.add('beat'); setTimeout(()=>heart.classList.remove('beat'), 140);
-  if(sound){
-    try{
-      actx = actx || new (window.AudioContext||window.webkitAudioContext)();
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.frequency.value = 880; g.gain.setValueAtTime(0.15, actx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.08);
-      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.09);
-    }catch(e){}
-  }
+  if(sound) heartSound();
+}
+// replay the measured rhythm with the real intervals between beats
+let playTimers = [];
+function playRhythm(bt, btn){
+  if(playTimers.length){ playTimers.forEach(clearTimeout); playTimers = []; btn.textContent = '▶ Odtwórz rytm serca'; return; }
+  if(!bt || bt.length < 3) return;
+  getAudio(); const b0 = bt[0];
+  bt.forEach(b => {   // timers (not pre-scheduled audio) so Stop silences it at once
+    playTimers.push(setTimeout(() => { heartSound(); heart.classList.add('beat'); setTimeout(()=>heart.classList.remove('beat'), 140); }, b - b0 + 150));
+  });
+  playTimers.push(setTimeout(() => { playTimers = []; btn.textContent = '▶ Odtwórz rytm serca'; }, ((bt[bt.length-1]-b0)/1000 + 0.6)*1000));
+  btn.textContent = '■ Zatrzymaj';
 }
 
 function drawWave(y){
@@ -803,7 +824,7 @@ $('saveSet').onclick = () => {
   status('Gotowe. Naciśnij <b>Start</b> i zakryj palcem obiektyw.');
 };
 $('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '🔊' : '🔇'; $('snd').classList.toggle('on', sound);
-  if(sound){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){} } };
+  if(sound) heartSound(); };   // play one beat so you hear it's on
 $('clr').onclick = () => { try{ localStorage.removeItem(KEY); }catch(e){} renderHist(); };
 document.addEventListener('visibilitychange', () => { if(document.hidden && running) stop('Przerwano – aplikacja przeszła w tło.'); });
 if(!navigator.mediaDevices?.getUserMedia) status('Ta przeglądarka nie daje dostępu do aparatu.');
@@ -817,7 +838,7 @@ function openSheet(id){ document.querySelectorAll('.sheet.open').forEach(x => x.
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]'); if(o){ if(o.id === 'sum' && running) return; openSheet(o.dataset.open); return; }
   const sh = e.target.closest('.sheet');
-  if(sh && (e.target === sh || e.target.closest('.x'))) sh.classList.remove('open');
+  if(sh && (e.target === sh || e.target.closest('.x'))){ sh.classList.remove('open'); if(playTimers.length){ playTimers.forEach(clearTimeout); playTimers = []; } }
 });
 $('redetect').onclick = () => { cfg.mainCam = ''; cfg.camInfo = []; cfg.backCams = []; saveCfg(); $('redetect').textContent = 'Gotowe: aparat zostanie wykryty przy następnym Starcie'; };
 $('force').onclick = () => { forced = true; $('force').style.display = 'none'; };
